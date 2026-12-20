@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     otlp_endpoint: Optional[str] = Field(default=None)
     # Webhook settings
     webhook_shared_secret: Optional[str] = Field(default=None)
+    webhook_shared_secret_previous: Optional[str] = Field(default=None)
     webhook_idempotency_ttl_seconds: int = Field(default=30 * 24 * 3600, gt=0)
 
     @property
@@ -83,6 +84,14 @@ class Settings(BaseSettings):
 
         if self.api_key is None:
             errors.append("API_KEY must be set for production deployments")
+
+        if not self.webhook_shared_secret:
+            errors.append(
+                "WEBHOOK_SHARED_SECRET must be set for production deployments"
+            )
+
+        if not self.redis_url:
+            errors.append("REDIS_URL must be set for webhook ingestion in production")
 
         if not (self.openai_api_key or self.anthropic_api_key):
             errors.append(

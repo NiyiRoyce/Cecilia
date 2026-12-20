@@ -19,6 +19,8 @@ All sensitive configuration must be provided via environment variables, never co
 - `OPENAI_API_KEY`: OpenAI API key for LLM provider
 - `DATABASE_URL`: PostgreSQL connection string (if using database persistence)
 - `RAG_VECTOR_STORE_PATH`: Path to vector store (local development only; use service in production)
+- `WEBHOOK_SHARED_SECRET`: Active secret for verifying inbound webhook HMAC-SHA256 signatures
+- `WEBHOOK_SHARED_SECRET_PREVIOUS`: Optional previous secret used only during key rotation
 
 ### Credential Rotation
 If credentials are ever accidentally committed:

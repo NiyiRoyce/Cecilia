@@ -91,6 +91,47 @@ def test_invalid_signature_rejected():
     assert resp.status_code == 401
 
 
+def test_timestamp_bound_signature_is_accepted():
+    client = TestClient(app)
+    body = webhook_body()
+    ts = str(int(time.time()))
+    signed = ts.encode() + b"." + body
+    sig = hmac.new(
+        settings.webhook_shared_secret.encode(),
+        signed,
+        hashlib.sha256,
+    ).hexdigest()
+
+    response = client.post(
+        "/api/v1/webhooks",
+        content=body,
+        headers={
+            "X-Webhook-Signature": sig,
+            "X-Webhook-Timestamp": ts,
+        },
+    )
+
+    assert response.status_code == 202
+
+
+def test_previous_secret_is_accepted_during_rotation(monkeypatch):
+    monkeypatch.setattr(settings, "webhook_shared_secret_previous", "previous-secret")
+    client = TestClient(app)
+    body = webhook_body()
+    ts = str(int(time.time()))
+
+    response = client.post(
+        "/api/v1/webhooks",
+        content=body,
+        headers={
+            "X-Webhook-Signature": sign(body, "previous-secret"),
+            "X-Webhook-Timestamp": ts,
+        },
+    )
+
+    assert response.status_code == 202
+
+
 def test_stale_timestamp_rejected():
     client = TestClient(app)
     body = webhook_body()

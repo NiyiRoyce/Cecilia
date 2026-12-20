@@ -17,11 +17,44 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
-def validate_webhook_signature(payload: bytes, signature: str, secret: str) -> bool:
+def validate_webhook_signature(
+    payload: bytes,
+    signature: str,
+    secret: str,
+    timestamp: str | None = None,
+) -> bool:
     """Validate a hex-encoded HMAC-SHA256 signature."""
     provided = signature.removeprefix("sha256=")
-    computed = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(computed, provided)
+    if len(provided) != 64:
+        return False
+
+    signed_payloads = []
+    if timestamp is not None:
+        signed_payloads.append(timestamp.encode("ascii") + b"." + payload)
+    signed_payloads.append(payload)
+
+    for signed_payload in signed_payloads:
+        computed = hmac.new(
+            secret.encode("utf-8"), signed_payload, hashlib.sha256
+        ).hexdigest()
+        if hmac.compare_digest(computed, provided):
+            return True
+    return False
+
+
+def validate_webhook_signature_with_rotation(
+    payload: bytes,
+    signature: str,
+    timestamp: str,
+) -> bool:
+    """Validate against the active secret and an optional previous secret."""
+    secrets = [settings.webhook_shared_secret]
+    if settings.webhook_shared_secret_previous:
+        secrets.append(settings.webhook_shared_secret_previous)
+    return any(
+        secret and validate_webhook_signature(payload, signature, secret, timestamp)
+        for secret in secrets
+    )
 
 
 @router.post(
@@ -49,6 +82,8 @@ async def process_webhook(request: Request) -> WebhookResponse:
         )
 
     try:
+        if not timestamp.isascii() or not timestamp.isdigit():
+            raise ValueError
         timestamp_seconds = int(timestamp)
     except ValueError as exc:
         raise HTTPException(
@@ -70,7 +105,7 @@ async def process_webhook(request: Request) -> WebhookResponse:
             detail="Webhook secret not configured",
         )
 
-    if not validate_webhook_signature(raw, signature, secret):
+    if not validate_webhook_signature_with_rotation(raw, signature, timestamp):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid webhook signature",

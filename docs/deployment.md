@@ -49,6 +49,14 @@ configured `WEBHOOK_SHARED_SECRET`. Send the signature as a hex digest in
 in `X-Webhook-Timestamp`. Signed JSON bodies must include a stable `event_id`,
 `event_type`, and `data`; `source` is optional.
 
+For replay-resistant signatures, sign the exact bytes using
+`<timestamp>.<raw-request-body>`. The server also accepts raw-body signatures
+for development compatibility. The timestamp is accepted only within five
+minutes of server time.
+
+For secret rotation, set `WEBHOOK_SHARED_SECRET_PREVIOUS` during the transition.
+It is accepted for validation until the previous key is removed.
+
 The endpoint returns `202 Accepted` only after Redis Streams has durably
 accepted the event. Events are written to `support:webhooks`; repeated
 `source`/`event_id` pairs return the existing stream ID rather than adding a
