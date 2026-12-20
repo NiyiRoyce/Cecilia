@@ -1,7 +1,7 @@
 [tool.poetry]
-name = "ai-support-agent"
+name = "cecilia"
 version = "0.1.0"
-description = "Scaffolded AI support agent"
+description = "Cecilia tenant-aware customer support API"
 
 [tool.poetry.dependencies]
 python = "^3.11"

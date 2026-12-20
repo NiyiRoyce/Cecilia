@@ -1,8 +1,8 @@
-# AI Support Agent Documentation
+# Cecilia Documentation
 
 ## Getting Started
 
-Welcome to the AI Support Agent! This system provides intelligent customer support through natural language processing and knowledge retrieval.
+Welcome to Cecilia! The service provides intelligent customer support through natural language processing and knowledge retrieval.
 
 ### Features
 
@@ -46,6 +46,6 @@ Set the following environment variables:
 The system can be deployed using Docker:
 
 ```bash
-docker build -t ai-support-agent .
-docker run -p 8000:80 --env-file .env ai-support-agent
+docker build -t cecilia .
+docker run -p 8000:80 --env-file .env cecilia
 ```

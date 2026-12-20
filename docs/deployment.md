@@ -11,10 +11,15 @@
 
 ## Environment Setup
 
+Set `APP_NAME=Cecilia` to use the product name in API metadata and logs. Existing
+deployment resource names do not change automatically when the display name is
+updated; migrate Kubernetes and systemd resources deliberately and update
+monitoring, alerting, and rollback references together.
+
 1. Clone the repository:
 ```bash
 git clone <repository-url>
-cd Agentic_Support
+cd Turbham
 ```
 
 2. Create virtual environment:
@@ -175,7 +180,7 @@ duration.
 
 1. Build the image:
 ```bash
-docker build -t ai-support-agent .
+docker build -t cecilia .
 ```
 
 2. Run with Docker Compose:
@@ -213,7 +218,7 @@ server {
 3. Set up systemd service:
 ```ini
 [Unit]
-Description=AI Support Agent
+Description=Cecilia customer support API
 After=network.target
 
 [Service]
@@ -228,8 +233,8 @@ WantedBy=multi-user.target
 
 4. Enable and start service:
 ```bash
-sudo systemctl enable ai-support-agent
-sudo systemctl start ai-support-agent
+sudo systemctl enable cecilia
+sudo systemctl start cecilia
 ```
 
 ## Initial Setup

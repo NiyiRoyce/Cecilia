@@ -58,7 +58,7 @@ logger = logging.getLogger(__name__)
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
     summary="Process chat message",
-    description="Process a user message through the AI support agent system",
+    description="Process a user message through Cecilia's customer support system",
 )
 async def chat(
     request: ChatRequest,

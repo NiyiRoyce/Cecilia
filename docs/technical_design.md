@@ -1,10 +1,10 @@
-# Technical Design Document — AI Support Agent
+# Cecilia — Technical Design Document
 
 Date: 2026-05-02
 Author: Audit Assistant (technical design derived from repository audit)
 
 ## Purpose
-This document transforms the audit findings into a prioritized, actionable Technical Design Document (TDD) to guide work required to reach production readiness for the AI Support Agent repository.
+This document transforms the audit findings into a prioritized, actionable Technical Design Document (TDD) to guide work required to reach production readiness for Cecilia.
 
 ## Scope
 Covers architecture alignment, missing components, production risks, recommended fixes, and a prioritized roadmap to remediate gaps discovered during the code audit.

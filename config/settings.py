@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     )
 
     # App settings
-    app_name: str = "AI Support Agent"
+    app_name: str = "Cecilia"
     app_version: str = Field(default="1.0.0")
     app_env: str = Field(default="development")
     debug: bool = Field(default=False)

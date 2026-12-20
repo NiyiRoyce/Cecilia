@@ -39,8 +39,11 @@ class ChromaVectorStore(VectorStore):
 
         self.collection = self.client.get_or_create_collection(
             name=collection_name,
-            metadata={"description": "AI Support Agent Knowledge Base"},
+            metadata={"description": "Cecilia Knowledge Base"},
         )
+        collection_metadata = dict(self.collection.metadata or {})
+        collection_metadata["description"] = "Cecilia Knowledge Base"
+        self.collection.modify(metadata=collection_metadata)
 
     async def add_documents(self, documents: List[Document]) -> bool:
         """Add documents to the vector store with embeddings."""

@@ -26,7 +26,7 @@ def create_app() -> FastAPI:
     """
     app = FastAPI(
         title=settings.app_name,
-        description="AI-powered customer support agent API",
+        description="Cecilia customer support API",
         version="1.0.0",
         docs_url="/docs" if settings.debug else None,
         redoc_url="/redoc" if settings.debug else None,

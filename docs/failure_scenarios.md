@@ -1,6 +1,6 @@
 # Failure Scenarios & Recovery Runbooks
 
-This document outlines common failure scenarios and recovery procedures for the AI Support Agent system.
+This document outlines common failure scenarios and recovery procedures for Cecilia.
 
 ## Table of Contents
 1. [LLM Provider Failures](#llm-provider-failures)
@@ -38,7 +38,7 @@ ping api.openai.com
 traceroute api.openai.com
 
 # 3. Monitor error rate
-kubectl logs -f deployment/ai-support-agent | grep "APITimeout"
+kubectl logs -f deployment/cecilia | grep "APITimeout"
 
 # 4. Check metrics
 curl http://localhost:9090/api/v1/query?query=rate(llm_requests_total%7Bstatus%3D%22error%22%7D%5B5m%5D)
@@ -48,35 +48,35 @@ curl http://localhost:9090/api/v1/query?query=rate(llm_requests_total%7Bstatus%3
 
 ```bash
 # 1. Switch to Anthropic fallback provider
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   PRIMARY_LLM_PROVIDER=anthropic \
   FALLBACK_LLM_PROVIDER=openai
 
 # 2. Reduce request concurrency
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   MAX_CONCURRENT_REQUESTS=10
 
 # 3. Increase timeout threshold temporarily
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   LLM_REQUEST_TIMEOUT=60
 
 # 4. Restart deployment to apply changes
-kubectl rollout restart deployment/ai-support-agent
+kubectl rollout restart deployment/cecilia
 
 # 5. Monitor recovery
-kubectl rollout status deployment/ai-support-agent
+kubectl rollout status deployment/cecilia
 ```
 
 **Investigation (15-30 minutes):**
 
 ```bash
 # 1. Check application logs for patterns
-kubectl logs deployment/ai-support-agent --since=30m | \
+kubectl logs deployment/cecilia --since=30m | \
   grep -E "APITimeout|error" | \
   tail -100
 
 # 2. Analyze response times
-kubectl logs deployment/ai-support-agent --since=30m | \
+kubectl logs deployment/cecilia --since=30m | \
   jq 'select(.level=="info") | select(.duration_ms > 30000)'
 
 # 3. Check API quota usage
@@ -97,12 +97,12 @@ done
 
 # 2. Once OpenAI recovers, verify latency is back to normal
 # (Should return to < 5 seconds average)
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   jq 'select(.provider=="openai") | .duration_ms' | \
   awk '{sum+=$1; count++} END {print "Average:", sum/count, "ms"}'
 
 # 3. Switch back to OpenAI as primary
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   PRIMARY_LLM_PROVIDER=openai
 
 # 4. Monitor for 5-10 minutes to confirm stability
@@ -126,7 +126,7 @@ kubectl get events | grep "rate.limit"
 curl http://localhost:9090/api/v1/query?query=rate\(llm_requests_total\[1m\]\)
 
 # 3. Calculate requests per minute
-kubectl logs deployment/ai-support-agent --since=1m | \
+kubectl logs deployment/cecilia --since=1m | \
   grep "completed request" | wc -l
 ```
 
@@ -142,7 +142,7 @@ replicas upward to bypass a provider-side rate limit.
 ```bash
 # 1. Once rate limit clears (monitor for 5 minutes)
 # 2. Scale back to normal replicas
-kubectl scale deployment/ai-support-agent --replicas=3
+kubectl scale deployment/cecilia --replicas=3
 
 # 3. Increase rate limit quota if using paid tier
 # (Contact OpenAI support)
@@ -177,7 +177,7 @@ kubectl exec -it redis-0 -- redis-cli ping
 kubectl logs redis-0 --tail=50
 
 # 4. Monitor application errors
-kubectl logs deployment/ai-support-agent | grep "ConnectionError"
+kubectl logs deployment/cecilia | grep "ConnectionError"
 ```
 
 **Mitigation (5-10 minutes):**
@@ -198,7 +198,7 @@ kubectl wait --for=condition=ready pod redis-0 --timeout=300s
 # diverge and idempotency, rate-limit, and usage state would be lost.
 
 # 5. Restart application pods only after Redis health is confirmed
-kubectl rollout restart deployment/ai-support-agent
+kubectl rollout restart deployment/cecilia
 ```
 
 **Recovery (10-20 minutes):**
@@ -212,10 +212,10 @@ redis-cli -h redis-0.redis.default.svc.cluster.local ping
 
 # 3. Confirm the deployment uses the intended shared REDIS_URL
 # 4. Restart app after connectivity is restored
-kubectl rollout restart deployment/ai-support-agent
+kubectl rollout restart deployment/cecilia
 
 # 5. Validate sessions are persisting
-kubectl logs deployment/ai-support-agent | grep "session.*saved"
+kubectl logs deployment/cecilia | grep "session.*saved"
 ```
 
 ### Scenario: Memory Store Disk Full
@@ -294,14 +294,14 @@ kubectl exec chroma-0 -- du -sh /data/
 kubectl delete pod chroma-0
 
 # 2. Enable fallback to cached embeddings
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   RAG_FALLBACK_MODE=cached
 
 # 3. Restart app to pick up config
-kubectl rollout restart deployment/ai-support-agent
+kubectl rollout restart deployment/cecilia
 
 # 4. Monitor knowledge agent errors
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   grep -E "knowledge|ChromaDB"
 ```
 
@@ -322,7 +322,7 @@ kubectl exec -it chroma-0 -- \
 python scripts/rebuild_index.py --docs-path=./docs
 
 # 4. Disable fallback mode
-kubectl set env deployment/ai-support-agent \
+kubectl set env deployment/cecilia \
   RAG_FALLBACK_MODE=auto
 
 # 5. Verify knowledge retrieval works
@@ -346,7 +346,7 @@ curl -X POST http://localhost:8000/api/v1/chat \
 
 ```bash
 # 1. Identify which circuit breaker tripped
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   grep "Circuit breaker" | \
   grep "opened"
 
@@ -367,13 +367,13 @@ curl http://localhost:9090/api/v1/query?query=circuit_breaker_state | \
 curl -f https://api.shopify.com/admin/api/2024-01/graphql.json -H "X-Shopify-Access-Token: test" || true
 
 # 2. If service is back online, reset circuit breaker
-kubectl port-forward deployment/ai-support-agent 8000:8000 &
+kubectl port-forward deployment/cecilia 8000:8000 &
 curl -X POST http://localhost:8000/admin/circuit-breaker/reset \
   -H "X-API-Key: ${ADMIN_API_KEY}" \
   -d '{"service": "shopify_orders"}'
 
 # 3. Verify circuit breaker is closed
-kubectl logs deployment/ai-support-agent | grep "closed"
+kubectl logs deployment/cecilia | grep "closed"
 ```
 
 ---
@@ -400,7 +400,7 @@ kubectl top pods
 kubectl get pods -A | grep -E "ai-support|redis|chroma"
 
 # 3. Review error logs
-kubectl logs deployment/ai-support-agent -f | \
+kubectl logs deployment/cecilia -f | \
   tail -100
 ```
 
@@ -408,7 +408,7 @@ kubectl logs deployment/ai-support-agent -f | \
 
 ```bash
 # 1. Scale down to single replica
-kubectl scale deployment/ai-support-agent --replicas=1
+kubectl scale deployment/cecilia --replicas=1
 
 # 2. Scale down other services to free resources
 kubectl scale deployment/knowledge-agent --replicas=1
@@ -424,9 +424,9 @@ kubectl delete pod <non-essential-pod>
 kubectl scale nodes <node-pool> --num-nodes=5
 
 # 5. Once stable, gradually scale back up
-kubectl scale deployment/ai-support-agent --replicas=2
+kubectl scale deployment/cecilia --replicas=2
 sleep 60  # Wait and observe
-kubectl scale deployment/ai-support-agent --replicas=3
+kubectl scale deployment/cecilia --replicas=3
 ```
 
 **Recovery (15-30 minutes):**
@@ -434,7 +434,7 @@ kubectl scale deployment/ai-support-agent --replicas=3
 ```bash
 # 1. Root cause analysis (after stabilization)
 # Check logs for initial failure
-kubectl logs deployment/ai-support-agent --since=30m | \
+kubectl logs deployment/cecilia --since=30m | \
   head -100
 
 # 2. Look for resource exhaustion
@@ -472,7 +472,7 @@ kubectl top pods --all-namespaces --sort-by=memory
 curl 'http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,rate(http_request_duration_seconds_bucket%5B5m%5D))'
 
 # 2. Identify slow endpoints
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   jq 'select(.duration_ms > 5000)' | \
   head -20
 
@@ -485,14 +485,14 @@ kubectl top nodes
 
 ```bash
 # 1. Check if specific agent is slow
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   jq '.agent_type' | sort | uniq -c | sort -rn
 
 # 2. Check LLM response times
 curl 'http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,rate(llm_request_duration_seconds_bucket%5B5m%5D))'
 
 # 3. Check database query times
-kubectl logs deployment/ai-support-agent | \
+kubectl logs deployment/cecilia | \
   jq 'select(.component=="redis") | .duration_ms' | \
   awk '{sum+=$1; count++} END {print "Avg:", sum/count}'
 
@@ -517,7 +517,7 @@ curl 'http://localhost:9090/api/v1/query?query=histogram_quantile(0.95,rate(rag_
 # - Implement approximate nearest neighbor search
 
 # 4. General optimization:
-# - Scale replicas: kubectl scale deployment/ai-support-agent --replicas=5
+# - Scale replicas: kubectl scale deployment/cecilia --replicas=5
 # - Enable caching for responses
 # - Implement request batching
 ```

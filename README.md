@@ -1,6 +1,6 @@
-# AI Support Agent
+# Cecilia
 
-A Python/FastAPI service for tenant-aware AI support conversations. The
+Cecilia is a Python/FastAPI service for tenant-aware AI support conversations. The
 application combines an LLM-backed orchestration flow, conversation memory,
 tenant-scoped knowledge retrieval, and a separately available tool-execution
 framework. It also accepts signed webhooks and durably places them on a Redis

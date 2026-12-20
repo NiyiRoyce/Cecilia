@@ -47,7 +47,7 @@ Incidents are detected through:
 curl -f https://api.example.com/health
 
 # Recent errors
-kubectl logs deployment/ai-support-agent --since=1h | grep ERROR
+kubectl logs deployment/cecilia --since=1h | grep ERROR
 
 # LLM provider status
 curl -H "Authorization: Bearer $API_KEY" https://api.openai.com/v1/models
@@ -60,10 +60,10 @@ curl -H "Authorization: Bearer $API_KEY" https://api.openai.com/v1/models
 #### LLM Provider Outage
 ```bash
 # Switch to fallback provider
-kubectl set env deployment/ai-support-agent FALLBACK_PROVIDER=anthropic
+kubectl set env deployment/cecilia FALLBACK_PROVIDER=anthropic
 
 # Restart deployment
-kubectl rollout restart deployment/ai-support-agent
+kubectl rollout restart deployment/cecilia
 ```
 
 #### Memory Issues
@@ -72,7 +72,7 @@ kubectl rollout restart deployment/ai-support-agent
 kubectl exec -it deployment/redis -- redis-cli FLUSHALL
 
 # Scale up memory
-kubectl scale deployment/ai-support-agent --replicas=3
+kubectl scale deployment/cecilia --replicas=3
 ```
 
 #### Vector Store Issues

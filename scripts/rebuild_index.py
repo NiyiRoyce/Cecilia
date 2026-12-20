@@ -88,7 +88,7 @@ async def main():
 def create_sample_docs(docs_path: Path):
     """Create sample documentation files for testing."""
     sample_files = {
-        "api.md": "# API Documentation\n\nThis is the API documentation for the AI Support Agent.\n\n## Endpoints\n\n- GET /health\n- POST /api/v1/chat\n\n## Authentication\n\nUse API key in headers.",
+        "api.md": "# Cecilia API Documentation\n\nThis is the API documentation for Cecilia.\n\n## Endpoints\n\n- GET /health\n- POST /api/v1/chat\n\n## Authentication\n\nUse API key in headers.",
         "architecture.md": "# Architecture\n\n## Components\n\n- FastAPI app\n- Orchestration router\n- Agent implementations\n- Knowledge base with RAG\n- Memory store\n\n## Data Flow\n\nUser request -> Intent classification -> Agent execution -> Response",
         "deployment.md": "# Deployment\n\n## Requirements\n\n- Python 3.12+\n- Redis for memory\n- ChromaDB for vectors\n\n## Steps\n\n1. Install dependencies\n2. Set environment variables\n3. Run migrations\n4. Start server",
     }
