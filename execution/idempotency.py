@@ -49,9 +49,7 @@ class RedisToolIdempotencyStore:
     """Redis-backed idempotency store with fail-closed reservation semantics."""
 
     def __init__(self, ttl_seconds: Optional[int] = None):
-        self.ttl_seconds = (
-            ttl_seconds or settings.execution_idempotency_ttl_seconds
-        )
+        self.ttl_seconds = ttl_seconds or settings.execution_idempotency_ttl_seconds
 
     async def claim(
         self,
@@ -95,9 +93,7 @@ class RedisToolIdempotencyStore:
             stored_fingerprint = record["fingerprint"]
             status = record["status"]
         except (TypeError, ValueError, KeyError, UnicodeDecodeError) as exc:
-            raise IdempotencyStoreError(
-                "Tool idempotency record is invalid"
-            ) from exc
+            raise IdempotencyStoreError("Tool idempotency record is invalid") from exc
 
         if stored_fingerprint != fingerprint:
             raise IdempotencyConflict(

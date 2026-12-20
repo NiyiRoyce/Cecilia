@@ -102,10 +102,7 @@ class CircuitBreaker(Generic[T]):
             if self.state == CircuitState.OPEN:
                 self.metrics.rejected_calls += 1
                 raise CircuitBreakerOpen(f"Circuit breaker '{self.name}' is OPEN")
-            if (
-                self.state == CircuitState.HALF_OPEN
-                and self._half_open_probe_in_flight
-            ):
+            if self.state == CircuitState.HALF_OPEN and self._half_open_probe_in_flight:
                 self.metrics.rejected_calls += 1
                 raise CircuitBreakerOpen(
                     f"Circuit breaker '{self.name}' is awaiting a recovery probe"
@@ -171,9 +168,7 @@ class CircuitBreaker(Generic[T]):
         recent_failures = sum(
             1
             for ts in self._failure_stack
-            if (
-                now - datetime.fromtimestamp(ts, timezone.utc)
-            ).total_seconds()
+            if (now - datetime.fromtimestamp(ts, timezone.utc)).total_seconds()
             <= self.config.timeout
         )
 

@@ -120,9 +120,9 @@ async def test_sensitive_read_rejects_cross_tenant_authorization():
     async def authorize(tool, params, context):
         return context.tenant_id == "tenant-a"
 
-    response = await build_dispatcher(
-        tool, authorization_policy=authorize
-    ).dispatch(make_request(tenant_id="tenant-b"))
+    response = await build_dispatcher(tool, authorization_policy=authorize).dispatch(
+        make_request(tenant_id="tenant-b")
+    )
 
     assert not tool.executed
     assert response.results[0].metadata["error_code"] == "AUTHORIZATION_DENIED"

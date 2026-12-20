@@ -129,14 +129,12 @@ class ToolExecutor:
 
             # 4. Execute with retry and timeout
             if tool.idempotent and retry_on_failure:
-                result, attempt_count = (
-                    await self.retry_strategy.execute_with_result(
-                        func=self._execute_with_timeout,
-                        tool=tool,
-                        params=params,
-                        context=context,
-                        tool_name=tool_name,
-                    )
+                result, attempt_count = await self.retry_strategy.execute_with_result(
+                    func=self._execute_with_timeout,
+                    tool=tool,
+                    params=params,
+                    context=context,
+                    tool_name=tool_name,
                 )
             else:
                 result = await self._execute_with_timeout(

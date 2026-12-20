@@ -436,8 +436,10 @@ class OrchestrationRouter:
                 "approval_required": result.status == ToolStatus.APPROVAL_REQUIRED
                 or result.metadata.get("approval_required", False),
             }
-        error = response.errors[0].message if response.errors else (
-            "Tool execution was rejected"
+        error = (
+            response.errors[0].message
+            if response.errors
+            else ("Tool execution was rejected")
         )
         return {"success": False, "error": error}
 

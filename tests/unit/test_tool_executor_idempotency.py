@@ -104,9 +104,7 @@ async def test_idempotent_tool_retries_when_enabled():
         kwargs.pop("tool_name", None)
         return await func(**kwargs), 2
 
-    retry_strategy.execute_with_result = AsyncMock(
-        side_effect=execute_with_result
-    )
+    retry_strategy.execute_with_result = AsyncMock(side_effect=execute_with_result)
     capability = object()
     executor = ToolExecutor(
         circuit_breaker=AlwaysAllow(),

@@ -87,11 +87,7 @@ def classify_provider_error(
         if error_name in error_types:
             return category, retry_after
 
-    if (
-        "timeout" in error_name
-        or "timed out" in message
-        or "timeout" in message
-    ):
+    if "timeout" in error_name or "timed out" in message or "timeout" in message:
         return LLMErrorCategory.TIMEOUT, retry_after
 
     if (
@@ -201,9 +197,7 @@ class BaseLLMProvider(ABC):
             return overrides
         return LLMConfig(model=self.default_model)
 
-    def _create_error_response(
-        self, model: str, error: Exception
-    ) -> LLMResponse:
+    def _create_error_response(self, model: str, error: Exception) -> LLMResponse:
         """Create a failed response with normalized provider error details."""
         category, retry_after = classify_provider_error(
             self.provider_name.value if hasattr(self, "provider_name") else "unknown",

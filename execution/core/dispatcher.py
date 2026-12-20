@@ -459,18 +459,12 @@ class ExecutionDispatcher:
                 params,
             )
         except IdempotencyConflict as exc:
-            return self._policy_denial(
-                tool, str(exc), "IDEMPOTENCY_KEY_CONFLICT"
-            )
+            return self._policy_denial(tool, str(exc), "IDEMPOTENCY_KEY_CONFLICT")
         except IdempotencyInProgress as exc:
-            return self._policy_denial(
-                tool, str(exc), "IDEMPOTENCY_IN_PROGRESS"
-            )
+            return self._policy_denial(tool, str(exc), "IDEMPOTENCY_IN_PROGRESS")
         except IdempotencyStoreError as exc:
             logger.error("Tool idempotency claim failed for %s: %s", tool.name, exc)
-            return self._policy_denial(
-                tool, str(exc), "IDEMPOTENCY_STORE_UNAVAILABLE"
-            )
+            return self._policy_denial(tool, str(exc), "IDEMPOTENCY_STORE_UNAVAILABLE")
 
         if cached_result is not None:
             cached_result.metadata["idempotency_replayed"] = True
@@ -516,9 +510,7 @@ class ExecutionDispatcher:
         return result
 
     @staticmethod
-    def _policy_denial(
-        tool: BaseTool, message: str, error_code: str
-    ) -> ToolResult:
+    def _policy_denial(tool: BaseTool, message: str, error_code: str) -> ToolResult:
         return ToolResult(
             tool_name=tool.name,
             status=ToolStatus.FAILED,

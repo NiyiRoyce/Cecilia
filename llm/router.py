@@ -216,9 +216,7 @@ class LLMRouter:
             )
         )
         try:
-            return await retry_handler.execute(
-                breaker.call, call_provider
-            )
+            return await retry_handler.execute(breaker.call, call_provider)
         except RetryError as exc:
             return self._failure_response(
                 provider_name, provider, llm_config.model, exc.last_error

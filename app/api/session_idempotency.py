@@ -66,9 +66,7 @@ async def reserve_session_id(
         ) from exc
 
     if not isinstance(stored_fingerprint, str) or not isinstance(session_id, str):
-        raise IdempotencyStoreUnavailable(
-            "Session idempotency record is invalid"
-        )
+        raise IdempotencyStoreUnavailable("Session idempotency record is invalid")
 
     if not hmac.compare_digest(stored_fingerprint, request_fingerprint):
         raise IdempotencyConflict(

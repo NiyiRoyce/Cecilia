@@ -136,9 +136,7 @@ def test_create_session_idempotency_key_replays_and_conflicts(monkeypatch):
     async def _resolve_tenant(api_key):
         return tenant
 
-    monkeypatch.setattr(
-        tenant_context, "resolve_tenant_from_api_key", _resolve_tenant
-    )
+    monkeypatch.setattr(tenant_context, "resolve_tenant_from_api_key", _resolve_tenant)
 
     class FakeRedis:
         def __init__(self):
@@ -177,6 +175,7 @@ def test_create_session_idempotency_key_replays_and_conflicts(monkeypatch):
     assert first.json()["session_id"] == replay.json()["session_id"]
     assert conflict.status_code == 409
     assert len(redis.values) == 1
+
 
 @pytest.mark.asyncio
 async def test_development_api_key_returns_tenant(monkeypatch):
