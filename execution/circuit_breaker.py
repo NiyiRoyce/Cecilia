@@ -8,7 +8,7 @@ import asyncio
 from enum import Enum
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional, Callable, TypeVar, Generic, Dict
+from typing import Optional, Awaitable, Callable, TypeVar, Generic, Dict
 import logging
 
 logger = logging.getLogger(__name__)
@@ -78,7 +78,7 @@ class CircuitBreaker(Generic[T]):
 
     async def call(
         self,
-        func: Callable[..., T],
+        func: Callable[..., Awaitable[T]],
         *args,
         **kwargs,
     ) -> T:
@@ -262,7 +262,7 @@ class CircuitBreakerManager:
     async def call(
         self,
         breaker_name: str,
-        func: Callable[..., T],
+        func: Callable[..., Awaitable[T]],
         *args,
         **kwargs,
     ) -> T:

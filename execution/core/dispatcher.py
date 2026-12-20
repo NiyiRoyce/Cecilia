@@ -438,11 +438,19 @@ class ExecutionDispatcher:
         retry_on_failure: bool,
         approval: ApprovalDecision,
     ) -> ToolResult:
-        if not call.idempotency_key:
+        idempotency_key = call.idempotency_key
+        if idempotency_key is None or not idempotency_key:
             return self._policy_denial(
                 tool,
                 "An Idempotency-Key is required for write operations",
                 "IDEMPOTENCY_KEY_REQUIRED",
+            )
+        tenant_id = context.tenant_id
+        if tenant_id is None:
+            return self._policy_denial(
+                tool,
+                "Tenant identity is required for idempotent operations",
+                "TENANT_REQUIRED",
             )
         if self.idempotency_store is None:
             return self._policy_denial(
@@ -453,9 +461,9 @@ class ExecutionDispatcher:
 
         try:
             cached_result = await self.idempotency_store.claim(
-                context.tenant_id,
+                tenant_id,
                 tool.name,
-                call.idempotency_key,
+                idempotency_key,
                 params,
             )
         except IdempotencyConflict as exc:
@@ -482,9 +490,9 @@ class ExecutionDispatcher:
         result.metadata["approved_by"] = approval.approver_id
         try:
             await self.idempotency_store.complete(
-                context.tenant_id,
+                tenant_id,
                 tool.name,
-                call.idempotency_key,
+                idempotency_key,
                 params,
                 result,
             )
