@@ -6,7 +6,11 @@ import time
 
 from orchestration.context import OrchestrationContext, ContextBuilder
 from orchestration.ambiguity import AmbiguityResolver
-from orchestration.execution_plan import ExecutionPlanBuilder, ExecutionPlan
+from orchestration.execution_plan import (
+    ActionStatus,
+    ExecutionPlanBuilder,
+    ExecutionPlan,
+)
 from orchestration.policies import PolicyManager
 
 from agents import (
@@ -19,6 +23,8 @@ from agents import (
 from llm import LLMRouter
 from memory import MemoryManager
 from knowledge.retrieval import KnowledgeRetriever
+from execution.core.dispatcher import ExecutionDispatcher
+from execution.models import ExecutionRequest, ToolCall, ToolStatus
 
 
 class OrchestrationRouter:
@@ -41,6 +47,7 @@ class OrchestrationRouter:
         memory_manager: Optional[MemoryManager] = None,
         policy_manager: Optional[PolicyManager] = None,
         knowledge_retriever: Optional[KnowledgeRetriever] = None,
+        execution_dispatcher: Optional[ExecutionDispatcher] = None,
     ):
         """
         Initialize orchestration router.
@@ -50,11 +57,13 @@ class OrchestrationRouter:
             memory_manager: Optional memory manager
             policy_manager: Optional policy manager
             knowledge_retriever: Optional knowledge retriever for RAG
+            execution_dispatcher: Dispatcher for external tool calls
         """
         self.llm_router = llm_router
         self.memory_manager = memory_manager
         self.policy_manager = policy_manager or PolicyManager()
         self.knowledge_retriever = knowledge_retriever
+        self.execution_dispatcher = execution_dispatcher
 
         # Initialize agents
         self.intent_agent = IntentAgent(llm_router)
@@ -72,6 +81,7 @@ class OrchestrationRouter:
         user_id: Optional[str] = None,
         session_id: Optional[str] = None,
         tenant_id: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
         conversation_history: Optional[list] = None,
         user_metadata: Optional[Dict] = None,
     ) -> Dict[str, Any]:
@@ -94,6 +104,7 @@ class OrchestrationRouter:
             user_id=user_id,
             session_id=session_id,
             tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
             conversation_history=conversation_history,
             user_metadata=user_metadata,
         )
@@ -114,6 +125,16 @@ class OrchestrationRouter:
 
             # Step 4: Execute plan
             execution_result = await self._execute_plan(context, execution_plan)
+            if execution_plan.has_failed():
+                error = next(
+                    (
+                        action.error
+                        for action in execution_plan.actions
+                        if action.required and action.status == ActionStatus.FAILED
+                    ),
+                    "A required execution action failed",
+                )
+                return self._create_error_response(context, error or "Execution failed")
 
             # Step 5: Check escalation
             escalation_check = await self._check_escalation(context)
@@ -225,10 +246,15 @@ class OrchestrationRouter:
                 else:
                     if action.required:
                         action.mark_failed(result["error"])
+                        if result.get("approval_required"):
+                            context.approval_required = True
                         context.add_error(result["error"], action.component)
                         break
                     else:
                         action.mark_skipped()
+
+            if plan.has_failed():
+                break
 
             iteration += 1
 
@@ -249,6 +275,22 @@ class OrchestrationRouter:
                 result = await self._execute_data_fetch(context, action)
             elif action.action_type.value == "response_generation":
                 result = await self._execute_response_generation(context, action)
+            elif action.action_type.value == "tool_call":
+                result = await self._dispatch_tool_action(
+                    context,
+                    tool_name=self._tool_name_for_component(action.component),
+                    params=action.parameters,
+                    action_id=action.action_id,
+                    retry_on_failure=action.retry_on_failure,
+                )
+            elif action.action_type.value == "escalation":
+                result = await self._dispatch_tool_action(
+                    context,
+                    tool_name=self._tool_name_for_component(action.component),
+                    params=action.parameters,
+                    action_id=action.action_id,
+                    retry_on_failure=False,
+                )
             else:
                 result = {
                     "success": False,
@@ -323,18 +365,81 @@ class OrchestrationRouter:
                     },
                 }
             elif action.component == "shopify":
-                return {
-                    "success": True,
-                    "data": {
-                        "order_id": action.parameters.get("order_id"),
-                        "status": "shipped",
-                        "tracking": "TRACK123",
-                    },
-                }
+                return await self._dispatch_tool_action(
+                    context,
+                    tool_name="shopify_get_order",
+                    params=action.parameters,
+                    action_id="fetch_order",
+                    retry_on_failure=True,
+                )
             else:
-                return {"success": True, "data": {}}
+                return {
+                    "success": False,
+                    "error": f"Unsupported data source: {action.component}",
+                }
         except Exception as e:
             return {"success": False, "error": f"Data fetch failed: {str(e)}"}
+
+    @staticmethod
+    def _tool_name_for_component(component: str) -> str:
+        """Resolve orchestration aliases to registered execution tool names."""
+        aliases = {
+            "gorgias": "gorgias_create_ticket",
+            "slack": "slack_send_message",
+        }
+        return aliases.get(component, component)
+
+    async def _dispatch_tool_action(
+        self,
+        context: OrchestrationContext,
+        tool_name: str,
+        params: Dict[str, Any],
+        action_id: str,
+        retry_on_failure: bool,
+    ) -> Dict[str, Any]:
+        if self.execution_dispatcher is None:
+            return {
+                "success": False,
+                "error": "External tool execution is not configured",
+            }
+
+        response = await self.execution_dispatcher.dispatch(
+            ExecutionRequest(
+                request_id=f"{context.request_id}:{action_id}",
+                user_id=context.user_id or "unknown",
+                tenant_id=context.tenant_id,
+                session_id=context.session_id,
+                tool_calls=[
+                    ToolCall(
+                        tool_name=tool_name,
+                        params=params,
+                        retry_on_failure=retry_on_failure,
+                        idempotency_key=(
+                            f"{context.idempotency_key}:{action_id}"
+                            if context.idempotency_key
+                            else None
+                        ),
+                    )
+                ],
+                metadata={
+                    "orchestration_action_id": action_id,
+                    "trace_id": context.trace_id,
+                },
+            )
+        )
+        if response.results:
+            result = response.results[0]
+            return {
+                "success": result.success,
+                "data": result.data,
+                "error": result.error,
+                "approval_required": result.status == ToolStatus.APPROVAL_REQUIRED
+                or result.metadata.get("approval_required", False),
+            }
+        error = response.errors[0].message if response.errors else (
+            "Tool execution was rejected"
+        )
+        return {"success": False, "error": error}
 
     async def _execute_response_generation(
         self,
@@ -442,14 +547,19 @@ class OrchestrationRouter:
         error: str,
     ) -> Dict[str, Any]:
         """Create error response."""
-        fallback = self.policy_manager.fallback.get_fallback_response(
-            context.current_intent or "general"
+        fallback = (
+            "This action requires human approval before it can be executed."
+            if context.approval_required
+            else self.policy_manager.fallback.get_fallback_response(
+                context.current_intent or "general"
+            )
         )
 
         return {
             "success": False,
             "message": fallback,
             "error": error,
+            "approval_required": context.approval_required,
             "metadata": {
                 "request_id": context.request_id,
                 "errors": context.errors,

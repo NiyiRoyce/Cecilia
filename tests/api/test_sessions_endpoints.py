@@ -127,6 +127,57 @@ def test_tenant_can_crud_own_session():
     app.dependency_overrides.pop(verify_api_key, None)
 
 
+def test_create_session_idempotency_key_replays_and_conflicts(monkeypatch):
+    tenant = make_tenant("Idempotency")
+    monkeypatch.setitem(app.dependency_overrides, verify_api_key, lambda: tenant)
+
+    from app.middleware import tenant_context
+
+    async def _resolve_tenant(api_key):
+        return tenant
+
+    monkeypatch.setattr(
+        tenant_context, "resolve_tenant_from_api_key", _resolve_tenant
+    )
+
+    class FakeRedis:
+        def __init__(self):
+            self.values = {}
+
+        async def set(self, key, value, *, ex, nx):
+            if nx and key in self.values:
+                return None
+            self.values[key] = value
+            return True
+
+        async def get(self, key):
+            return self.values.get(key)
+
+    redis = FakeRedis()
+
+    async def _get_redis_client():
+        return redis
+
+    from app.auth import tenant_resolver
+
+    monkeypatch.setattr(tenant_resolver, "get_redis_client", _get_redis_client)
+    client = TestClient(app)
+    headers = {"X-API-Key": "x", "Idempotency-Key": "request-1"}
+    body = {"user_id": "idempotent-user", "metadata": {"source": "test"}}
+
+    first = client.post("/api/v1/sessions", json=body, headers=headers)
+    replay = client.post("/api/v1/sessions", json=body, headers=headers)
+    conflict = client.post(
+        "/api/v1/sessions",
+        json={"user_id": "different-user", "metadata": {"source": "test"}},
+        headers=headers,
+    )
+
+    assert first.status_code == replay.status_code == 201
+    assert first.json()["session_id"] == replay.json()["session_id"]
+    assert conflict.status_code == 409
+    assert len(redis.values) == 1
+
 @pytest.mark.asyncio
 async def test_development_api_key_returns_tenant(monkeypatch):
     monkeypatch.setattr(settings, "app_env", "development")

@@ -74,6 +74,7 @@ class SequentialStrategy:
                 tool=tool,
                 params=params,
                 context=context,
+                retry_on_failure=tool_call.retry_on_failure,
             )
 
             results.append(result)

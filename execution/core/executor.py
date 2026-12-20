@@ -35,18 +35,23 @@ class ToolExecutor:
         rate_limiter: MultiRateLimiter,
         timeout_handler: TimeoutHandler,
         validator: ExecutionValidator,
+        dispatcher_capability: Optional[object] = None,
     ):
         self.circuit_breaker = circuit_breaker
         self.retry_strategy = retry_strategy
         self.rate_limiter = rate_limiter
         self.timeout_handler = timeout_handler
         self.validator = validator
+        self._dispatcher_capability = dispatcher_capability
 
     async def execute(
         self,
         tool: BaseTool,
         params: Dict[str, Any],
         context: Optional[ExecutionContext] = None,
+        retry_on_failure: bool = True,
+        write_approved: bool = False,
+        dispatcher_capability: Optional[object] = None,
     ) -> ToolResult:
         """
         Execute a tool with all safety mechanisms
@@ -62,18 +67,27 @@ class ToolExecutor:
         start_time = datetime.utcnow()
         tool_name = tool.name
 
-        if not tool.read_only:
-            execution_time = (datetime.utcnow() - start_time).total_seconds() * 1000
-            logger.warning(
-                "Blocked write-capable tool while read-only mode is active: %s",
-                tool_name,
-            )
+        if (
+            self._dispatcher_capability is None
+            or dispatcher_capability is not self._dispatcher_capability
+        ):
             return ToolResult(
                 tool_name=tool_name,
                 status=ToolStatus.FAILED,
-                error="Write-capable tools are disabled by the read-only execution policy",
+                error="Tool execution must pass through the execution dispatcher",
+                execution_time_ms=0,
+                metadata={"error_code": "DISPATCHER_REQUIRED"},
+            )
+
+        if not tool.read_only and not write_approved:
+            execution_time = (datetime.utcnow() - start_time).total_seconds() * 1000
+            logger.warning("Blocked write-capable tool without approval: %s", tool_name)
+            return ToolResult(
+                tool_name=tool_name,
+                status=ToolStatus.APPROVAL_REQUIRED,
+                error="Human approval is required for write-capable tools",
                 execution_time_ms=execution_time,
-                metadata={"error_code": "WRITE_ACTIONS_DISABLED"},
+                metadata={"error_code": "APPROVAL_REQUIRED"},
             )
 
         try:
@@ -114,13 +128,23 @@ class ToolExecutor:
                 )
 
             # 4. Execute with retry and timeout
-            result, attempt_count = await self.retry_strategy.execute_with_result(
-                func=self._execute_with_timeout,
-                tool=tool,
-                params=params,
-                context=context,
-                tool_name=tool_name,
-            )
+            if tool.idempotent and retry_on_failure:
+                result, attempt_count = (
+                    await self.retry_strategy.execute_with_result(
+                        func=self._execute_with_timeout,
+                        tool=tool,
+                        params=params,
+                        context=context,
+                        tool_name=tool_name,
+                    )
+                )
+            else:
+                result = await self._execute_with_timeout(
+                    tool=tool,
+                    params=params,
+                    context=context,
+                )
+                attempt_count = 1
 
             # Update result with retry count
             result.retry_count = attempt_count - 1

@@ -58,6 +58,8 @@ class Settings(BaseSettings):
     webhook_shared_secret: Optional[str] = Field(default=None)
     webhook_shared_secret_previous: Optional[str] = Field(default=None)
     webhook_idempotency_ttl_seconds: int = Field(default=30 * 24 * 3600, gt=0)
+    session_idempotency_ttl_seconds: int = Field(default=24 * 3600, gt=0)
+    execution_idempotency_ttl_seconds: int = Field(default=24 * 3600, gt=0)
 
     @property
     def is_development(self) -> bool:

@@ -7,7 +7,7 @@ disabling failing services to allow recovery.
 import asyncio
 from enum import Enum
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, Callable, TypeVar, Generic, Dict
 import logging
 
@@ -73,7 +73,8 @@ class CircuitBreaker(Generic[T]):
         self._state_lock = asyncio.Lock()
         self._failure_stack: list[float] = []  # Timestamps of recent failures
         self._half_open_successes = 0
-        self._last_state_change = datetime.utcnow()
+        self._half_open_probe_in_flight = False
+        self._last_state_change = datetime.now(timezone.utc)
 
     async def call(
         self,
@@ -101,11 +102,25 @@ class CircuitBreaker(Generic[T]):
             if self.state == CircuitState.OPEN:
                 self.metrics.rejected_calls += 1
                 raise CircuitBreakerOpen(f"Circuit breaker '{self.name}' is OPEN")
+            if (
+                self.state == CircuitState.HALF_OPEN
+                and self._half_open_probe_in_flight
+            ):
+                self.metrics.rejected_calls += 1
+                raise CircuitBreakerOpen(
+                    f"Circuit breaker '{self.name}' is awaiting a recovery probe"
+                )
+            if self.state == CircuitState.HALF_OPEN:
+                self._half_open_probe_in_flight = True
 
         try:
             result = await func(*args, **kwargs)
             await self._record_success()
             return result
+        except asyncio.CancelledError:
+            async with self._state_lock:
+                self._half_open_probe_in_flight = False
+            raise
         except Exception:
             await self._record_failure()
             raise
@@ -142,7 +157,7 @@ class CircuitBreaker(Generic[T]):
         if new_state != self.state:
             old_state = self.state
             self.state = new_state
-            self._last_state_change = datetime.utcnow()
+            self._last_state_change = datetime.now(timezone.utc)
             self.metrics.state_changes[new_state] += 1
             logger.info(f"Circuit breaker '{self.name}': {old_state} -> {new_state}")
 
@@ -152,11 +167,14 @@ class CircuitBreaker(Generic[T]):
             return False
 
         # Check if failures are recent (within window)
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         recent_failures = sum(
             1
             for ts in self._failure_stack
-            if (now - datetime.fromtimestamp(ts)).total_seconds() <= self.config.timeout
+            if (
+                now - datetime.fromtimestamp(ts, timezone.utc)
+            ).total_seconds()
+            <= self.config.timeout
         )
 
         return recent_failures >= self.config.failure_threshold
@@ -166,17 +184,20 @@ class CircuitBreaker(Generic[T]):
         if self.state != CircuitState.OPEN:
             return False
 
-        time_since_open = (datetime.utcnow() - self._last_state_change).total_seconds()
+        time_since_open = (
+            datetime.now(timezone.utc) - self._last_state_change
+        ).total_seconds()
         return time_since_open >= self.config.timeout
 
     async def _record_success(self) -> None:
         """Record successful call."""
         self.metrics.total_calls += 1
         self.metrics.successful_calls += 1
-        self.metrics.last_success_time = datetime.utcnow()
+        self.metrics.last_success_time = datetime.now(timezone.utc)
 
         if self.state == CircuitState.HALF_OPEN:
             self._half_open_successes += 1
+            self._half_open_probe_in_flight = False
 
         async with self._state_lock:
             await self._check_state_transition()
@@ -185,22 +206,27 @@ class CircuitBreaker(Generic[T]):
         """Record failed call."""
         self.metrics.total_calls += 1
         self.metrics.failed_calls += 1
-        self.metrics.last_failure_time = datetime.utcnow()
+        self.metrics.last_failure_time = datetime.now(timezone.utc)
 
         # Add current timestamp to failure stack
-        self._failure_stack.append(datetime.utcnow().timestamp())
+        self._failure_stack.append(datetime.now(timezone.utc).timestamp())
 
         # Keep only recent failures within window
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         self._failure_stack = [
             ts
             for ts in self._failure_stack
-            if (now - datetime.fromtimestamp(ts)).total_seconds()
+            if (now - datetime.fromtimestamp(ts, timezone.utc)).total_seconds()
             <= self.config.timeout * 2
         ]
 
         async with self._state_lock:
-            await self._check_state_transition()
+            if self.state == CircuitState.HALF_OPEN:
+                self._half_open_probe_in_flight = False
+                self._half_open_successes = 0
+                await self._transition_to(CircuitState.OPEN)
+            else:
+                await self._check_state_transition()
 
     def get_state(self) -> CircuitState:
         """Get current circuit state."""
@@ -215,6 +241,7 @@ class CircuitBreaker(Generic[T]):
         self.state = CircuitState.CLOSED
         self._failure_stack.clear()
         self._half_open_successes = 0
+        self._half_open_probe_in_flight = False
         self.metrics = CircuitBreakerMetrics()
         logger.info(f"Circuit breaker '{self.name}' manually reset")
 

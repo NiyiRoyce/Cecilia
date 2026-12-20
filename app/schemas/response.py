@@ -23,6 +23,9 @@ class ChatResponse(BaseModel):
     # Escalation
     escalated: Optional[bool] = Field(None, description="Whether request was escalated")
     escalation_reason: Optional[str] = Field(None, description="Reason for escalation")
+    approval_required: Optional[bool] = Field(
+        None, description="Whether a write action is waiting for human approval"
+    )
 
     # Metadata
     metadata: Optional[Dict[str, Any]] = Field(

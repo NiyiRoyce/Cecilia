@@ -19,12 +19,14 @@ class ExecutionContext:
         self,
         request_id: Optional[str] = None,
         user_id: Optional[str] = None,
+        tenant_id: Optional[str] = None,
         session_id: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
         shared_context: Optional[Dict[str, Any]] = None,
     ):
         self.request_id = request_id or str(uuid.uuid4())
         self.user_id = user_id
+        self.tenant_id = tenant_id
         self.session_id = session_id
         self.metadata = metadata or {}
         self.shared_context = shared_context or {}  # Shared data across tools
@@ -87,6 +89,7 @@ class ExecutionContext:
         return {
             "request_id": self.request_id,
             "user_id": self.user_id,
+            "tenant_id": self.tenant_id,
             "session_id": self.session_id,
             "status": self.status.value,
             "results": [r.model_dump() for r in self.results],

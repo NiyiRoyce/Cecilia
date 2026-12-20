@@ -4,7 +4,7 @@
 from .context import ExecutionContext
 from .registry import ToolRegistry
 from .executor import ToolExecutor
-from .dispatcher import ExecutionDispatcher
+from .dispatcher import ApprovalDecision, ExecutionDispatcher
 from .result import ResultAggregator
 
 __all__ = [
@@ -12,5 +12,6 @@ __all__ = [
     "ToolRegistry",
     "ToolExecutor",
     "ExecutionDispatcher",
+    "ApprovalDecision",
     "ResultAggregator",
 ]

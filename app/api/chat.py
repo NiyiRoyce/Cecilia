@@ -1,6 +1,6 @@
 """Chat endpoint for processing user messages."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 import logging
 
 from app.schemas.request import ChatRequest
@@ -39,6 +39,9 @@ async def chat(
     memory: MemoryManager = Depends(get_memory_manager),
     api_key: Tenant = Depends(verify_api_key),
     context: dict = Depends(get_request_context),
+    idempotency_key: str | None = Header(
+        None, alias="Idempotency-Key", min_length=1, max_length=200
+    ),
 ) -> ChatResponse:
     """
     Process user message through orchestration pipeline.
@@ -95,6 +98,7 @@ async def chat(
             user_id=user_id,
             session_id=session_id,
             tenant_id=str(api_key.tenant_id),
+            idempotency_key=idempotency_key,
             conversation_history=conversation_history,
             user_metadata=request.metadata or {},
         )
@@ -128,6 +132,7 @@ async def chat(
             requires_clarification=result.get("requires_clarification", False),
             escalated=result.get("escalated", False),
             escalation_reason=result.get("escalation_reason"),
+            approval_required=result.get("approval_required", False),
             metadata={
                 **result.get("metadata", {}),
                 "session_id": session_id,

@@ -15,6 +15,7 @@ class ExecutionRequest(BaseModel):
 
     request_id: Optional[str] = None
     user_id: str
+    tenant_id: Optional[str] = None
     session_id: Optional[str] = None
     tool_calls: List[ToolCall]
     execution_mode: ExecutionMode = ExecutionMode.SEQUENTIAL

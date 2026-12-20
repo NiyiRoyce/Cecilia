@@ -27,6 +27,7 @@ class ToolStatus(str, Enum):
     TIMEOUT = "timeout"
     RATE_LIMITED = "rate_limited"
     CIRCUIT_OPEN = "circuit_open"
+    APPROVAL_REQUIRED = "approval_required"
 
 
 class ExecutionMode(str, Enum):

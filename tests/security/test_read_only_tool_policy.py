@@ -45,6 +45,7 @@ async def execute_tool(tool: ExampleTool):
     return await dispatcher.dispatch(
         ExecutionRequest(
             user_id="test-user",
+            tenant_id="test-tenant",
             tool_calls=[ToolCall(tool_name=tool.name)],
         )
     )
@@ -57,8 +58,8 @@ async def test_write_capable_tool_is_blocked_before_execution():
     response = await execute_tool(tool)
 
     assert not tool.executed
-    assert response.results[0].status == ToolStatus.FAILED
-    assert response.results[0].metadata["error_code"] == "WRITE_ACTIONS_DISABLED"
+    assert response.results[0].status == ToolStatus.APPROVAL_REQUIRED
+    assert response.results[0].metadata["error_code"] == "APPROVAL_REQUIRED"
 
 
 @pytest.mark.asyncio

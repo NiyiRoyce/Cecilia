@@ -1,6 +1,7 @@
 """OpenAI LLM provider implementation."""
 
 from typing import List, Optional, Any, Dict, cast
+import logging
 import tiktoken
 from openai import AsyncOpenAI, OpenAIError
 
@@ -11,6 +12,8 @@ from llm.providers.base import (
     LLMResponse,
     LLMProvider,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAIProvider(BaseLLMProvider):
@@ -99,40 +102,26 @@ class OpenAIProvider(BaseLLMProvider):
                 metadata={
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
+                    "cost_pricing_available": cfg.model in self.PRICING,
                     "finish_reason": response.choices[0].finish_reason,
                 },
                 success=True,
             )
 
         except OpenAIError as e:
-            return LLMResponse(
-                content="",
-                model=cfg.model,
-                provider=self.provider_name,
-                tokens_used=0,
-                cost_usd=0.0,
-                metadata={"error_type": type(e).__name__},
-                success=False,
-                error=str(e),
-            )
+            return self._create_error_response(cfg.model, e)
 
         except Exception as e:
-            return LLMResponse(
-                content="",
-                model=cfg.model,
-                provider=self.provider_name,
-                tokens_used=0,
-                cost_usd=0.0,
-                metadata={"error_type": "unexpected"},
-                success=False,
-                error=f"Unexpected error: {str(e)}",
-            )
+            return self._create_error_response(cfg.model, e)
 
     def _calculate_cost(
         self, input_tokens: int, output_tokens: int, model: str
     ) -> float:
         """Calculate cost based on token usage."""
-        pricing = self.PRICING.get(model, self.PRICING["gpt-4o"])
+        pricing = self.PRICING.get(model)
+        if pricing is None:
+            logger.warning("No cost rates found for openai/%s", model)
+            return 0.0
 
         input_cost = (input_tokens / 1_000_000) * pricing["input"]
         output_cost = (output_tokens / 1_000_000) * pricing["output"]
@@ -140,7 +129,10 @@ class OpenAIProvider(BaseLLMProvider):
 
     def estimate_cost(self, tokens: int, model: str) -> float:
         """Estimate cost for given token count."""
-        pricing = self.PRICING.get(model, self.PRICING["gpt-4o"])
+        pricing = self.PRICING.get(model)
+        if pricing is None:
+            logger.warning("No cost rates found for openai/%s", model)
+            return 0.0
         return (tokens / 1_000_000) * (pricing["input"] + pricing["output"]) / 2
 
     def count_tokens(self, text: str, model: str) -> int:

@@ -11,6 +11,7 @@ from llm.providers.base import (
     LLMMessage,
     LLMConfig,
     LLMProvider,
+    LLMErrorCategory,
 )
 from llm.providers.openai import OpenAIProvider
 from llm.providers.anthropic import AnthropicProvider
@@ -62,6 +63,7 @@ __all__ = [
     "LLMMessage",
     "LLMConfig",
     "LLMProvider",
+    "LLMErrorCategory",
     "OpenAIProvider",
     "AnthropicProvider",
     # Guardrails - JSON

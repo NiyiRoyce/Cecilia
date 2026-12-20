@@ -94,10 +94,16 @@ python scripts/backfill_embeddings.py --tenant-id YOUR_TENANT_ID
 `--clear` on `ingest_docs.py` and the rebuild script clear only the specified
 tenant's documents.
 
-Tool execution is read-only by default. Only tools explicitly declared
-`read_only` can run; write-capable tools return `WRITE_ACTIONS_DISABLED` before
-their implementation is called. No human-approval workflow is currently
-configured, so do not mark a write-capable tool as read-only.
+Tool execution must pass through `ExecutionDispatcher`, which requires tenant
+context and a configured authorization policy for authenticated tools.
+`read_only` is not authorization. Write-capable tools additionally require a
+verified human-approval decision, an `Idempotency-Key` on the chat request,
+and Redis idempotency storage. The application does not configure tenant
+authorization or a human-approval workflow by default, so external tool
+actions fail closed until those providers are installed. Configure
+`EXECUTION_IDEMPOTENCY_TTL_SECONDS` to set the Redis record lifetime (default:
+24 hours); keep Redis available and persistent for the configured retention
+period.
 
 ## Local Development
 

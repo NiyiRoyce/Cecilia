@@ -53,15 +53,19 @@ flowchart TD
 
 `execution/core/dispatcher.py` and `execution/core/executor.py` provide a
 registry-based framework for validating, limiting, retrying, timing, and
-executing registered tools. The executor blocks tools by default; only tools
-explicitly marked `read_only` can run. Write-capable Shopify and helpdesk
-operations, as well as notifications, remain blocked unless a human-approval
-policy is implemented.
+executing registered tools. Chat tool actions are dispatched through this
+boundary; agents may propose or classify work but do not execute external
+side effects directly. The dispatcher requires tenant context and a configured
+authorization policy for tools marked `requires_auth`. `read_only` is not an
+authorization decision.
 
-The current chat orchestration path executes its planned agent and data-fetch
-actions directly; it does not dispatch those actions through the separate
-`ExecutionDispatcher` framework yet. Treat the dispatcher as an available
-execution boundary, not as evidence that all chat actions currently use it.
+Write-capable actions additionally require a verified `ApprovalDecision`, a
+client-supplied `Idempotency-Key`, and Redis-backed idempotency storage.
+The application does not currently configure authorization or human-approval
+providers, so external integrations fail closed until those providers are
+implemented and injected. The chat endpoint scopes the idempotency key to each
+planned action; Redis records results for
+`EXECUTION_IDEMPOTENCY_TTL_SECONDS` (default: 24 hours).
 
 ### Webhook boundary
 

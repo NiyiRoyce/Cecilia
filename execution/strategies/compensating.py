@@ -89,6 +89,7 @@ class CompensatingStrategy:
                 tool=tool,
                 params=step.forward.params,
                 context=context,
+                retry_on_failure=step.forward.retry_on_failure,
             )
 
             results.append(result)
@@ -163,6 +164,7 @@ class CompensatingStrategy:
                     tool=tool,
                     params=params,
                     context=context,
+                    retry_on_failure=step.compensate.retry_on_failure,
                 )
 
                 if result.success:

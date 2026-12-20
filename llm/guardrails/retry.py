@@ -46,6 +46,7 @@ class RetryConfig:
     retry_on_errors: Optional[List[type]] = None
     # Don't retry on specific errors
     no_retry_on_errors: Optional[List[type]] = None
+    retry_predicate: Optional[Callable[[Exception], bool]] = None
 
 
 class RetryHandler:
@@ -101,6 +102,12 @@ class RetryHandler:
 
                 # Calculate and apply backoff delay
                 delay = self._calculate_delay(attempt)
+                retry_after = getattr(e, "retry_after", None)
+                if retry_after is not None:
+                    try:
+                        delay = min(max(0.0, float(retry_after)), self.config.max_delay)
+                    except (TypeError, ValueError):
+                        pass
                 await asyncio.sleep(delay)
 
         # This should never be reached due to the raise above
@@ -120,6 +127,9 @@ class RetryHandler:
                 for err_type in self.config.no_retry_on_errors
             ):
                 return False
+
+        if self.config.retry_predicate is not None:
+            return self.config.retry_predicate(error)
 
         # Check retry list
         if self.config.retry_on_errors:
@@ -157,7 +167,7 @@ class RetryHandler:
             jitter_min, jitter_max = self.config.jitter_range
             delay *= random.uniform(jitter_min, jitter_max)
 
-        return delay
+        return min(delay, self.config.max_delay)
 
     def _fibonacci_delay(self, n: int) -> float:
         """Calculate Fibonacci sequence delay."""

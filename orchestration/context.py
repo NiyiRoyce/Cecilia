@@ -26,6 +26,7 @@ class OrchestrationContext:
     user_id: Optional[str] = None
     session_id: Optional[str] = None
     tenant_id: Optional[str] = None
+    idempotency_key: Optional[str] = None
 
     # Request data
     user_message: str = ""
@@ -62,6 +63,7 @@ class OrchestrationContext:
     # Flags
     escalate_to_human: bool = False
     escalation_reason: Optional[str] = None
+    approval_required: bool = False
 
     def add_agent_execution(
         self,
@@ -124,6 +126,7 @@ class OrchestrationContext:
             "executed_agents": self.executed_agents,
             "requires_clarification": self.requires_clarification,
             "escalate_to_human": self.escalate_to_human,
+            "approval_required": self.approval_required,
             "elapsed_time_ms": self.get_elapsed_time_ms(),
             "total_tokens": self.total_tokens_used,
             "total_cost": self.total_cost_usd,
@@ -178,6 +181,7 @@ class ContextBuilder:
         user_id: Optional[str] = None,
         session_id: Optional[str] = None,
         tenant_id: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
         conversation_history: Optional[List[Dict]] = None,
         user_metadata: Optional[Dict] = None,
         request_metadata: Optional[RequestMetadata] = None,
@@ -209,6 +213,7 @@ class ContextBuilder:
             user_id=user_id,
             session_id=session_id,
             tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
             user_message=user_message,
             agent_context=agent_context,
             conversation_history=conversation_history or [],
@@ -226,6 +231,8 @@ class ContextBuilder:
         user_message: str,
         session_id: str,
         memory_manager,
+        tenant_id: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
     ) -> OrchestrationContext:
         """
         Build context from memory session.
@@ -242,6 +249,8 @@ class ContextBuilder:
         return ContextBuilder.from_request(
             user_message=user_message,
             session_id=session_id,
+            tenant_id=tenant_id,
+            idempotency_key=idempotency_key,
         )
 
 

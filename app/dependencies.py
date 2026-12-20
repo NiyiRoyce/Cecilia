@@ -24,12 +24,22 @@ from app.auth.tenant_resolver import (
     TenantNotFoundError,
 )
 from domain.tenants import Tenant
+from execution.core import ExecutionDispatcher
+from execution.core.registry import ToolRegistry
+from execution.idempotency import RedisToolIdempotencyStore
+from execution.tools.helpdesk.gorgias import (
+    GorgiasAddMessageTool,
+    GorgiasCreateTicketTool,
+    GorgiasUpdateTicketTool,
+)
+from execution.tools.notifications import EmailNotificationTool, SlackNotificationTool
 
 
 _llm_router: Optional[LLMRouter] = None
 _memory_manager: Optional[MemoryManager] = None
 _orchestration_router: Optional[OrchestrationRouter] = None
 _knowledge_retriever: Optional[KnowledgeRetriever] = None
+_execution_dispatcher: Optional[ExecutionDispatcher] = None
 
 
 @lru_cache()
@@ -141,6 +151,30 @@ def get_knowledge_retriever() -> KnowledgeRetriever:
 
 
 @lru_cache()
+def get_execution_dispatcher() -> ExecutionDispatcher:
+    """Provide the central, fail-closed boundary for external tool actions."""
+    global _execution_dispatcher
+
+    if _execution_dispatcher is None:
+        registry = ToolRegistry()
+        registry.register_many(
+            [
+                GorgiasCreateTicketTool(),
+                GorgiasUpdateTicketTool(),
+                GorgiasAddMessageTool(),
+                SlackNotificationTool(),
+                EmailNotificationTool(),
+            ]
+        )
+        _execution_dispatcher = ExecutionDispatcher(
+            registry=registry,
+            idempotency_store=RedisToolIdempotencyStore(),
+        )
+
+    return _execution_dispatcher
+
+
+@lru_cache()
 def get_orchestration_router() -> OrchestrationRouter:
     global _orchestration_router
 
@@ -150,6 +184,7 @@ def get_orchestration_router() -> OrchestrationRouter:
             memory_manager=get_memory_manager(),
             policy_manager=PolicyManager(),
             knowledge_retriever=get_knowledge_retriever(),
+            execution_dispatcher=get_execution_dispatcher(),
         )
 
     return _orchestration_router

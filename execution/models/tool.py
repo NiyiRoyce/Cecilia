@@ -26,6 +26,7 @@ class ToolCall(BaseModel):
     params: Dict[str, Any] = Field(default_factory=dict)
     timeout_seconds: Optional[int] = 30
     retry_on_failure: bool = True
+    idempotency_key: Optional[str] = None
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 

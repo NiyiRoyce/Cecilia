@@ -90,6 +90,7 @@ class ParallelStrategy:
                 tool=tool,
                 params=tool_call.params,
                 context=context,
+                retry_on_failure=tool_call.retry_on_failure,
             )
 
             result.metadata["index"] = index

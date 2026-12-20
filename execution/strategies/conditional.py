@@ -88,6 +88,7 @@ class ConditionalStrategy:
                 tool=tool,
                 params=tool_call.params,
                 context=context,
+                retry_on_failure=tool_call.retry_on_failure,
             )
 
             results.append(result)
@@ -143,6 +144,7 @@ class ConditionalStrategy:
                 tool=tool,
                 params=tool_call.params,
                 context=context,
+                retry_on_failure=tool_call.retry_on_failure,
             )
 
             results.append(result)

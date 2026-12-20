@@ -1,6 +1,7 @@
 """Anthropic (Claude) LLM provider implementation."""
 
 from typing import List, Optional, Dict, Any
+import logging
 
 from anthropic import AsyncAnthropic, AnthropicError
 from anthropic.types import MessageParam, TextBlock
@@ -13,6 +14,8 @@ from llm.providers.base import (
     LLMProvider,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class AnthropicProvider(BaseLLMProvider):
     """Anthropic Claude API provider."""
@@ -23,6 +26,9 @@ class AnthropicProvider(BaseLLMProvider):
         "claude-haiku-4-5-20251001": {"input": 0.80, "output": 4.00},
         "claude-3-5-sonnet-20241022": {"input": 3.00, "output": 15.00},
         "claude-3-5-haiku-20241022": {"input": 0.80, "output": 4.00},
+        "claude-3-opus": {"input": 15.00, "output": 75.00},
+        "claude-3-sonnet": {"input": 3.00, "output": 15.00},
+        "claude-3-haiku": {"input": 0.25, "output": 1.25},
     }
 
     def __init__(self, api_key: str, default_model: str = "claude-sonnet-4-5-20250929"):
@@ -106,40 +112,26 @@ class AnthropicProvider(BaseLLMProvider):
                 metadata={
                     "input_tokens": input_tokens,
                     "output_tokens": output_tokens,
+                    "cost_pricing_available": cfg.model in self.PRICING,
                     "stop_reason": response.stop_reason,
                 },
                 success=True,
             )
 
         except AnthropicError as e:
-            return LLMResponse(
-                content="",
-                model=cfg.model,
-                provider=self.provider_name,
-                tokens_used=0,
-                cost_usd=0.0,
-                metadata={"error_type": type(e).__name__},
-                success=False,
-                error=str(e),
-            )
+            return self._create_error_response(cfg.model, e)
 
         except Exception as e:
-            return LLMResponse(
-                content="",
-                model=cfg.model,
-                provider=self.provider_name,
-                tokens_used=0,
-                cost_usd=0.0,
-                metadata={"error_type": "unexpected"},
-                success=False,
-                error=f"Unexpected error: {str(e)}",
-            )
+            return self._create_error_response(cfg.model, e)
 
     def _calculate_cost(
         self, input_tokens: int, output_tokens: int, model: str
     ) -> float:
         """Calculate cost based on token usage."""
-        pricing = self.PRICING.get(model, self.PRICING["claude-sonnet-4-5-20250929"])
+        pricing = self.PRICING.get(model)
+        if pricing is None:
+            logger.warning("No cost rates found for anthropic/%s", model)
+            return 0.0
 
         input_cost = (input_tokens / 1_000_000) * pricing["input"]
         output_cost = (output_tokens / 1_000_000) * pricing["output"]
@@ -147,7 +139,10 @@ class AnthropicProvider(BaseLLMProvider):
 
     def estimate_cost(self, tokens: int, model: str) -> float:
         """Estimate cost for given token count."""
-        pricing = self.PRICING.get(model, self.PRICING["claude-sonnet-4-5-20250929"])
+        pricing = self.PRICING.get(model)
+        if pricing is None:
+            logger.warning("No cost rates found for anthropic/%s", model)
+            return 0.0
         return (tokens / 1_000_000) * (pricing["input"] + pricing["output"]) / 2
 
     def count_tokens(self, text: str, model: str) -> int:

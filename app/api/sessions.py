@@ -1,8 +1,10 @@
 """Session management endpoints."""
 
-from fastapi import APIRouter, Depends, HTTPException, status, Path
+from fastapi import APIRouter, Depends, HTTPException, status, Path, Header
 from typing import List
 import logging
+import hashlib
+import json
 
 from app.schemas.request import CreateSessionRequest, UpdateSessionRequest
 from app.schemas.response import SessionResponse, ConversationHistoryResponse
@@ -11,6 +13,11 @@ from app.dependencies import get_memory_manager, verify_api_key
 from domain.tenants import Tenant
 from memory.store import SessionOwnershipError
 from memory import MemoryManager
+from app.api.session_idempotency import (
+    IdempotencyConflict,
+    IdempotencyStoreUnavailable,
+    reserve_session_id,
+)
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -24,13 +31,21 @@ logger = logging.getLogger(__name__)
         201: {"description": "Session created successfully"},
         400: {"model": ErrorResponse},
         401: {"model": ErrorResponse},
+        409: {"model": ErrorResponse, "description": "Idempotency key conflict"},
+        503: {"model": ErrorResponse, "description": "Idempotency storage unavailable"},
         500: {"model": ErrorResponse},
     },
     summary="Create new session",
-    description="Create a new conversation session",
+    description=(
+        "Create a new conversation session. Repeating a request with the same "
+        "Idempotency-Key and payload returns the original session."
+    ),
 )
 async def create_session(
     request: CreateSessionRequest,
+    idempotency_key: str | None = Header(
+        None, alias="Idempotency-Key", min_length=1, max_length=255
+    ),
     memory: MemoryManager = Depends(get_memory_manager),
     api_key: Tenant = Depends(verify_api_key),
 ) -> SessionResponse:
@@ -39,6 +54,7 @@ async def create_session(
 
     Args:
         request: Session creation request
+        idempotency_key: Optional key used to safely replay session creation
         memory: Memory manager
         api_key: Verified API key
 
@@ -46,11 +62,46 @@ async def create_session(
         SessionResponse with new session details
     """
     try:
-        session = await memory.create_session(
-            user_id=request.user_id,
-            metadata=request.metadata or {},
-            tenant_id=str(api_key.tenant_id),
-        )
+        tenant_id = str(api_key.tenant_id)
+        metadata = request.metadata or {}
+        session_id = None
+
+        if idempotency_key is not None:
+            fingerprint = hashlib.sha256(
+                json.dumps(
+                    {"user_id": request.user_id, "metadata": metadata},
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            try:
+                session_id, _ = await reserve_session_id(
+                    tenant_id, idempotency_key, fingerprint
+                )
+            except IdempotencyConflict as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail=str(exc)
+                ) from exc
+            except IdempotencyStoreUnavailable as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=str(exc),
+                ) from exc
+
+            session = await memory.get_session(session_id, tenant_id=tenant_id)
+            if session is None:
+                session = await memory.create_session(
+                    user_id=request.user_id,
+                    session_id=session_id,
+                    metadata=metadata,
+                    tenant_id=tenant_id,
+                )
+        else:
+            session = await memory.create_session(
+                user_id=request.user_id,
+                metadata=metadata,
+                tenant_id=tenant_id,
+            )
 
         logger.info(f"Created session {session.session_id} for user {request.user_id}")
 
@@ -60,10 +111,12 @@ async def create_session(
             user_id=session.user_id,
             created_at=session.created_at.isoformat(),
             updated_at=session.updated_at.isoformat(),
-            message_count=0,
+            message_count=len(session.messages),
             metadata=session.metadata,
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error creating session: {e}", exc_info=True)
         raise HTTPException(

@@ -60,7 +60,7 @@ class RetryStrategy:
             jitter_range = delay * 0.25
             delay += random.uniform(-jitter_range, jitter_range)
 
-        return max(0, delay)
+        return min(config.max_delay_seconds, max(0, delay))
 
     def _is_retryable(
         self,
