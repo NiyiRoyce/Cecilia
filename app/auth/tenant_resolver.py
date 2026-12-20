@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import structlog
 from datetime import datetime, timezone
-from typing import Literal, Optional
+from typing import Any, Literal, Optional
 from uuid import UUID
 
 import redis.asyncio as redis
@@ -17,7 +17,7 @@ from domain.tenants import (
 
 logger = structlog.get_logger(__name__)
 
-_redis_client: Optional[redis.Redis] = None
+_redis_client: Optional[Any] = None
 
 _STORE_TENANT_MAPPING_SCRIPT = """
 local current = redis.call("GET", KEYS[1])
@@ -38,7 +38,7 @@ def hash_api_key(api_key: str) -> str:
     return domain_hash_api_key(api_key)
 
 
-async def get_redis_client() -> redis.Redis:
+async def get_redis_client() -> Any:
     """Get or create the shared Redis client."""
     global _redis_client
     if _redis_client is None:
