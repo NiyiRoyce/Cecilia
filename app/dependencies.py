@@ -2,6 +2,8 @@ from typing import Optional, Dict, List
 from fastapi import HTTPException, Header, status
 from functools import lru_cache
 
+from redis.exceptions import RedisError
+
 from llm import (
     LLMRouter,
     OpenAIProvider,
@@ -132,7 +134,10 @@ def get_knowledge_retriever() -> KnowledgeRetriever:
 
     if _knowledge_retriever is None:
         vector_store = ChromaVectorStore(
-            persist_directory=settings.rag_vector_store_path
+            persist_directory=settings.rag_vector_store_path,
+            host=settings.rag_vector_store_host,
+            port=settings.rag_vector_store_port,
+            ssl=settings.rag_vector_store_ssl,
         )
 
         if not settings.openai_api_key:
@@ -213,6 +218,12 @@ async def verify_api_key(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Tenant not found",
         )
+    except (RedisError, RuntimeError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Tenant authentication is temporarily unavailable",
+            headers={"Retry-After": "1"},
+        ) from exc
 
 
 async def get_request_context() -> Dict[str, str]:

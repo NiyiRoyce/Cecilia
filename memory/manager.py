@@ -138,6 +138,23 @@ class MemoryManager:
         metadata: Optional[Dict[str, Any]] = None,
         tenant_id: Optional[str] = None,
     ) -> ConversationMessage:
+        async with self.store.session_lock(session_id, tenant_id=tenant_id):
+            return await self._add_message_locked(
+                session_id=session_id,
+                role=role,
+                content=content,
+                metadata=metadata,
+                tenant_id=tenant_id,
+            )
+
+    async def _add_message_locked(
+        self,
+        session_id: str,
+        role: str,
+        content: str,
+        metadata: Optional[Dict[str, Any]] = None,
+        tenant_id: Optional[str] = None,
+    ) -> ConversationMessage:
         """
         Add message to conversation session.
 
@@ -231,6 +248,21 @@ class MemoryManager:
         merge: bool = True,
         tenant_id: Optional[str] = None,
     ):
+        async with self.store.session_lock(session_id, tenant_id=tenant_id):
+            await self._update_session_metadata_locked(
+                session_id=session_id,
+                metadata=metadata,
+                merge=merge,
+                tenant_id=tenant_id,
+            )
+
+    async def _update_session_metadata_locked(
+        self,
+        session_id: str,
+        metadata: Dict[str, Any],
+        merge: bool = True,
+        tenant_id: Optional[str] = None,
+    ):
         """
         Update session metadata.
 
@@ -267,10 +299,9 @@ class MemoryManager:
         Returns:
             True if deleted successfully
         """
-        # Invalidate summary cache
-        self.summary_cache.invalidate(session_id)
-
-        return await self.store.delete_session(session_id, tenant_id=tenant_id)
+        async with self.store.session_lock(session_id, tenant_id=tenant_id):
+            self.summary_cache.invalidate(session_id, tenant_id=tenant_id)
+            return await self.store.delete_session(session_id, tenant_id=tenant_id)
 
     async def list_user_sessions(
         self,
@@ -332,6 +363,13 @@ class MemoryManager:
     async def force_summarize(
         self,
         session_id: str,
+        tenant_id: Optional[str] = None,
+    ) -> Optional[str]:
+        async with self.store.session_lock(session_id, tenant_id=tenant_id):
+            return await self._force_summarize_locked(session_id, tenant_id)
+
+    async def _force_summarize_locked(
+        self, session_id: str, tenant_id: Optional[str]
     ) -> Optional[str]:
         """
         Force summarization of a session.
@@ -345,12 +383,14 @@ class MemoryManager:
         if not self.summarizer:
             return None
 
-        session = await self.get_session(session_id)
+        session = await self.get_session(session_id, tenant_id=tenant_id)
         if not session:
             return None
 
         # Check cache first
-        cached = self.summary_cache.get_summary(session_id, len(session.messages))
+        cached = self.summary_cache.get_summary(
+            session_id, len(session.messages), tenant_id=tenant_id
+        )
         if cached:
             return cached
 
@@ -363,7 +403,9 @@ class MemoryManager:
         await self.store.save_session(session)
 
         # Cache it
-        self.summary_cache.set_summary(session_id, len(session.messages), summary)
+        self.summary_cache.set_summary(
+            session_id, len(session.messages), summary, tenant_id=tenant_id
+        )
 
         return summary
 

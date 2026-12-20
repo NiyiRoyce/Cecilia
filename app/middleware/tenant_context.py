@@ -3,6 +3,7 @@ from __future__ import annotations
 from uuid import UUID
 
 import structlog
+from redis.exceptions import RedisError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -43,6 +44,12 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
             return JSONResponse(
                 status_code=401,
                 content={"detail": "Tenant not found"},
+            )
+        except (RedisError, RuntimeError):
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Tenant authentication is temporarily unavailable"},
+                headers={"Retry-After": "1"},
             )
 
         if not tenant.is_active:

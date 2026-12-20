@@ -8,8 +8,8 @@ helpers.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Optional
+from datetime import datetime, timezone
+from typing import Literal, Optional
 import hashlib
 import hmac
 from uuid import UUID, uuid4
@@ -44,13 +44,15 @@ class Tenant(BaseModel):
       - created_at: UTC creation timestamp
       - is_active: enabled flag
       - api_key_hash: SHA-256 hex digest of tenant API key
+      - plan: subscription plan used to select request and usage limits
     """
 
     tenant_id: UUID = Field(default_factory=uuid4)
     name: str
-    created_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     is_active: bool = True
     api_key_hash: str
+    plan: Literal["free", "paid", "enterprise"] = "free"
 
     model_config = {"extra": "forbid"}
 

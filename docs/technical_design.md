@@ -12,6 +12,14 @@ Covers architecture alignment, missing components, production risks, recommended
 ## Source of Truth
 The README is treated as the intended architecture. Refer to the README for the declared architecture and expectations: [README.md](README.md)
 
+> **Status note — December 20, 2026:** This technical design is a historical
+> point-in-time audit and its implementation mapping and findings have not been
+> fully refreshed. For the current architecture and implemented safeguards,
+> use [README.md](../README.md). In particular, tenant-aware request limits,
+> chat idempotency, session locks, usage accounting, webhook consumer handling,
+> and shared Chroma configuration have since been added. Remaining deployment
+> limitations are called out in the README and deployment guide.
+
 ---
 
 **Executive Summary**

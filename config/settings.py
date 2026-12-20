@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     # Rate limiting
     rate_limit_enabled: bool = Field(default=True)
     rate_limit_requests_per_minute: int = Field(default=60)
+    llm_max_concurrent_requests: int = Field(default=100, gt=0)
+    llm_concurrency_lease_seconds: int = Field(default=600, gt=0)
 
     # LLM settings
     openai_api_key: Optional[str] = Field(default=None)
@@ -41,11 +43,26 @@ class Settings(BaseSettings):
     # Memory settings
     redis_url: Optional[str] = Field(default=None)
     enable_rag: bool = Field(default=True)
-    # Tenant settings
-    tenant_api_key_ttl: int = Field(default=30 * 24 * 3600)
+
+    # Tenant plan quotas. Zero disables a quota dimension.
+    free_plan_requests_per_day: int = Field(default=100, ge=0)
+    paid_plan_requests_per_day: int = Field(default=1000, ge=0)
+    enterprise_plan_requests_per_day: int = Field(default=0, ge=0)
+    free_plan_concurrent_requests: int = Field(default=2, ge=0)
+    paid_plan_concurrent_requests: int = Field(default=10, ge=0)
+    enterprise_plan_concurrent_requests: int = Field(default=0, ge=0)
+    free_plan_monthly_tokens: int = Field(default=0, ge=0)
+    paid_plan_monthly_tokens: int = Field(default=0, ge=0)
+    enterprise_plan_monthly_tokens: int = Field(default=0, ge=0)
+    free_plan_monthly_cost_usd: float = Field(default=0, ge=0)
+    paid_plan_monthly_cost_usd: float = Field(default=0, ge=0)
+    enterprise_plan_monthly_cost_usd: float = Field(default=0, ge=0)
 
     # Knowledge base settings
     rag_vector_store_path: str = Field(default="./vector_store")
+    rag_vector_store_host: Optional[str] = Field(default=None)
+    rag_vector_store_port: int = Field(default=8000, gt=0, le=65535)
+    rag_vector_store_ssl: bool = Field(default=False)
     rag_chunk_size: int = Field(default=1000)
     rag_chunk_overlap: int = Field(default=200)
     rag_max_results: int = Field(default=5)
@@ -57,9 +74,11 @@ class Settings(BaseSettings):
     # Webhook settings
     webhook_shared_secret: Optional[str] = Field(default=None)
     webhook_shared_secret_previous: Optional[str] = Field(default=None)
+    webhook_handler: Optional[str] = Field(default=None)
     webhook_idempotency_ttl_seconds: int = Field(default=30 * 24 * 3600, gt=0)
     session_idempotency_ttl_seconds: int = Field(default=24 * 3600, gt=0)
     execution_idempotency_ttl_seconds: int = Field(default=24 * 3600, gt=0)
+    chat_idempotency_ttl_seconds: int = Field(default=24 * 3600, gt=0)
 
     @property
     def is_development(self) -> bool:
@@ -120,6 +139,17 @@ class Settings(BaseSettings):
             "anthropic",
         ]:
             raise ValueError(f"Invalid fallback_provider: {self.fallback_provider}")
+
+    def tenant_plan_limits(self, plan: str) -> dict[str, int | float]:
+        """Return configured usage limits; zero means unlimited for that dimension."""
+        if plan not in {"free", "paid", "enterprise"}:
+            raise ValueError(f"Unsupported tenant plan: {plan}")
+        return {
+            "requests_per_day": getattr(self, f"{plan}_plan_requests_per_day"),
+            "concurrent_requests": getattr(self, f"{plan}_plan_concurrent_requests"),
+            "monthly_tokens": getattr(self, f"{plan}_plan_monthly_tokens"),
+            "monthly_cost_usd": getattr(self, f"{plan}_plan_monthly_cost_usd"),
+        }
 
 
 settings = Settings()

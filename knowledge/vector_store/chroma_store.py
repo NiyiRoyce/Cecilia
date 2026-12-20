@@ -16,14 +16,26 @@ class ChromaVectorStore(VectorStore):
         self,
         collection_name: str = "knowledge_base",
         persist_directory: str = "./vector_store",
+        host: Optional[str] = None,
+        port: int = 8000,
+        ssl: bool = False,
     ):
         self.collection_name = collection_name
         self.persist_directory = persist_directory
 
-        self.client = chromadb.PersistentClient(
-            path=persist_directory,
-            settings=Settings(anonymized_telemetry=False),
-        )
+        client_settings = Settings(anonymized_telemetry=False)
+        if host:
+            self.client = chromadb.HttpClient(
+                host=host,
+                port=port,
+                ssl=ssl,
+                settings=client_settings,
+            )
+        else:
+            self.client = chromadb.PersistentClient(
+                path=persist_directory,
+                settings=client_settings,
+            )
 
         self.collection = self.client.get_or_create_collection(
             name=collection_name,

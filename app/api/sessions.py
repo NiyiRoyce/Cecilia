@@ -1,6 +1,7 @@
 """Session management endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status, Path, Header
+from redis.exceptions import RedisError
 from typing import List
 import logging
 import hashlib
@@ -11,7 +12,7 @@ from app.schemas.response import SessionResponse, ConversationHistoryResponse
 from app.schemas.error import ErrorResponse, NotFoundError
 from app.dependencies import get_memory_manager, verify_api_key
 from domain.tenants import Tenant
-from memory.store import SessionOwnershipError
+from memory.store import SessionLockUnavailable, SessionOwnershipError
 from memory import MemoryManager
 from app.api.session_idempotency import (
     IdempotencyConflict,
@@ -117,6 +118,12 @@ async def create_session(
 
     except HTTPException:
         raise
+    except RedisError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session storage is temporarily unavailable",
+            headers={"Retry-After": "1"},
+        ) from exc
     except Exception as e:
         logger.error(f"Error creating session: {e}", exc_info=True)
         raise HTTPException(
@@ -249,6 +256,18 @@ async def update_session(
             metadata=updated_session.metadata,
         )
 
+    except SessionLockUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+            headers={"Retry-After": "1"},
+        ) from exc
+    except RedisError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Session storage is temporarily unavailable",
+            headers={"Retry-After": "1"},
+        ) from exc
     except Exception as e:
         logger.error(f"Error updating session: {e}", exc_info=True)
         raise HTTPException(
@@ -287,6 +306,12 @@ async def delete_session(
         )
     except SessionOwnershipError:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Forbidden")
+    except SessionLockUnavailable as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=str(exc),
+            headers={"Retry-After": "1"},
+        ) from exc
 
     if not deleted:
         raise HTTPException(

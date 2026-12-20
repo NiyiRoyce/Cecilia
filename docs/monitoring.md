@@ -118,6 +118,12 @@ receivers:
 ### LLM Costs
 Monitor `llm_cost_total` metric for spending.
 
+Per-tenant usage is stored in Redis and available to that tenant through
+`GET /api/v1/usage`. Tenant identifiers are not Prometheus labels; aggregate
+service cost in Prometheus and use the authenticated usage endpoint for
+tenant-specific usage. Monthly quota counters are recorded after orchestration,
+so concurrent in-flight requests can overshoot a configured monthly limit.
+
 ### Cost Optimization
 1. Use cost-based routing strategy
 2. Set up budgets and alerts

@@ -1,5 +1,20 @@
 # Cost Management Guide
 
+## Current Implementation
+
+The application records LLM token and estimated-cost totals in Prometheus by
+provider/model, and tracks tenant request counts, monthly tokens, and monthly
+estimated cost in Redis. Authenticated tenants can inspect their own usage at
+`GET /api/v1/usage`. Tenant IDs are deliberately not Prometheus labels.
+
+Daily request quotas and per-plan concurrency limits are enforced before chat
+processing. Monthly token/cost quotas are checked against recorded usage and
+stop new requests after the configured threshold is reached; usage is recorded
+after orchestration, so concurrent in-flight requests can overshoot it. All
+monthly token/cost limits default to `0` (unlimited) and should be configured
+for plans that require a spending ceiling. This is application-side usage
+accounting, not a payment or billing system.
+
 ## Cost Components
 
 ### Primary Cost Drivers

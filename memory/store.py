@@ -5,9 +5,11 @@ from abc import ABC, abstractmethod
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass, asdict
 from datetime import datetime
+from contextlib import asynccontextmanager
 import json
-from typing import Union
+from typing import Union, AsyncIterator
 from uuid import UUID
+import asyncio
 
 
 @dataclass
@@ -97,8 +99,19 @@ class SessionOwnershipError(Exception):
     """Raised when a session does not belong to the expected tenant."""
 
 
+class SessionLockUnavailable(Exception):
+    """Raised when a session cannot be locked for a safe update."""
+
+
 class BaseMemoryStore(ABC):
     """Abstract base class for memory storage backends."""
+
+    @asynccontextmanager
+    async def session_lock(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> AsyncIterator[None]:
+        """Serialize read-modify-write updates to a session."""
+        yield
 
     @abstractmethod
     async def save_session(self, session: ConversationSession) -> bool:
@@ -143,6 +156,15 @@ class InMemoryStore(BaseMemoryStore):
     def __init__(self):
         self._sessions: Dict[str, ConversationSession] = {}
         self._user_sessions: Dict[str, List[str]] = {}  # user_id -> [session_ids]
+        self._session_locks: Dict[str, asyncio.Lock] = {}
+
+    @asynccontextmanager
+    async def session_lock(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> AsyncIterator[None]:
+        lock = self._session_locks.setdefault(session_id, asyncio.Lock())
+        async with lock:
+            yield
 
     async def save_session(self, session: ConversationSession) -> bool:
         """Save session to memory."""
@@ -247,6 +269,25 @@ class RedisStore(BaseMemoryStore):
         self.redis_url = redis_url
         self.ttl_seconds = ttl_seconds
         self._client = None
+
+    @asynccontextmanager
+    async def session_lock(
+        self, session_id: str, tenant_id: Optional[str] = None
+    ) -> AsyncIterator[None]:
+        client = await self._get_client()
+        owner = str(tenant_id) if tenant_id is not None else "legacy"
+        lock = client.lock(
+            f"support:session-lock:{owner}:{session_id}",
+            timeout=600,
+            blocking_timeout=30,
+        )
+        acquired = await lock.acquire()
+        if not acquired:
+            raise SessionLockUnavailable("Session is busy; retry the request")
+        try:
+            yield
+        finally:
+            await lock.release()
 
     async def _get_client(self):
         """Get or create Redis client."""

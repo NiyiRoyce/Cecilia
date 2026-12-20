@@ -320,6 +320,7 @@ class SummaryCache:
         self,
         session_id: str,
         message_count: int,
+        tenant_id: Optional[str] = None,
     ) -> Optional[str]:
         """
         Get cached summary if available and fresh.
@@ -331,7 +332,7 @@ class SummaryCache:
         Returns:
             Cached summary or None
         """
-        key = f"{session_id}:{message_count}"
+        key = f"{tenant_id or 'legacy'}:{session_id}:{message_count}"
         return self._cache.get(key)
 
     def set_summary(
@@ -339,6 +340,7 @@ class SummaryCache:
         session_id: str,
         message_count: int,
         summary: str,
+        tenant_id: Optional[str] = None,
     ):
         """
         Cache a summary.
@@ -348,14 +350,13 @@ class SummaryCache:
             message_count: Message count at time of summary
             summary: Summary text
         """
-        key = f"{session_id}:{message_count}"
+        key = f"{tenant_id or 'legacy'}:{session_id}:{message_count}"
         self._cache[key] = summary
 
-    def invalidate(self, session_id: str):
+    def invalidate(self, session_id: str, tenant_id: Optional[str] = None):
         """Invalidate all summaries for a session."""
-        keys_to_remove = [
-            k for k in self._cache.keys() if k.startswith(f"{session_id}:")
-        ]
+        prefix = f"{tenant_id or 'legacy'}:{session_id}:"
+        keys_to_remove = [k for k in self._cache.keys() if k.startswith(prefix)]
         for key in keys_to_remove:
             del self._cache[key]
 

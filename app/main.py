@@ -3,8 +3,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from redis.exceptions import RedisError
 
-from app.api import chat, health, sessions, webhooks
+from app.api import chat, health, sessions, usage, webhooks
 from app.middleware.logging import LoggingMiddleware
 from app.middleware.request_context import RequestContextMiddleware
 from app.middleware.rate_limit import RateLimitMiddleware
@@ -45,17 +46,17 @@ def create_app() -> FastAPI:
 
     # Add custom middleware (order matters!)
     app.add_middleware(RequestContextMiddleware)
+    if settings.rate_limit_enabled:
+        app.add_middleware(RateLimitMiddleware)
     # Attach tenant context early so logs and downstream middleware can access it
     app.add_middleware(TenantContextMiddleware)
     app.add_middleware(LoggingMiddleware)
-
-    if settings.rate_limit_enabled:
-        app.add_middleware(RateLimitMiddleware)
 
     # Register routers
     app.include_router(health.router, tags=["Health"])
     app.include_router(chat.router, prefix="/api/v1", tags=["Chat"])
     app.include_router(sessions.router, prefix="/api/v1", tags=["Sessions"])
+    app.include_router(usage.router, prefix="/api/v1", tags=["Usage"])
     app.include_router(webhooks.router, prefix="/api/v1", tags=["Webhooks"])
 
     # Exception handlers
@@ -68,6 +69,15 @@ def create_app() -> FastAPI:
                 "error": "Internal server error",
                 "message": "An unexpected error occurred",
             },
+        )
+
+    @app.exception_handler(RedisError)
+    async def redis_exception_handler(request, exc):
+        logger.error("Redis dependency unavailable", exc_info=True)
+        return JSONResponse(
+            status_code=503,
+            content={"error": "Service temporarily unavailable"},
+            headers={"Retry-After": "1"},
         )
 
     # Startup event

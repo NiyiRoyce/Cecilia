@@ -132,24 +132,10 @@ kubectl logs deployment/ai-support-agent --since=1m | \
 
 **Mitigation (3-10 minutes):**
 
-```bash
-# 1. Enable request queue with backpressure
-kubectl patch deployment ai-support-agent \
-  --type='json' -p='[
-    {"op": "replace", "path": "/spec/template/spec/containers/0/env", 
-     "value": [
-       {"name": "ENABLE_REQUEST_QUEUE", "value": "true"},
-       {"name": "MAX_QUEUE_SIZE", "value": "1000"},
-       {"name": "QUEUE_DRAIN_RATE", "value": "10"}
-     ]}
-  ]'
-
-# 2. Scale down replicas temporarily to reduce load
-kubectl scale deployment/ai-support-agent --replicas=1
-
-# 3. Monitor queue depth
-watch -n 5 'curl -s http://localhost:9090/api/v1/query?query=request_queue_depth | jq'
-```
+The application does not implement a general chat queue. Its shared
+rate/concurrency limits reject excess work with `429` or `503`; confirm those
+limits and the provider account quota before increasing traffic. Do not scale
+replicas upward to bypass a provider-side rate limit.
 
 **Recovery (10-30 minutes):**
 
@@ -207,12 +193,11 @@ kubectl delete pod redis-0
 # 3. Wait for pod to be ready
 kubectl wait --for=condition=ready pod redis-0 --timeout=300s
 
-# 4. Configure app to use in-memory fallback store
-kubectl set env deployment/ai-support-agent \
-  MEMORY_STORE=memory \
-  FALLBACK_STORE=memory
+# 4. Keep Redis-dependent requests unavailable until Redis is restored.
+# Do not switch production traffic to process-local memory: replicas would
+# diverge and idempotency, rate-limit, and usage state would be lost.
 
-# 5. Restart application pods
+# 5. Restart application pods only after Redis health is confirmed
 kubectl rollout restart deployment/ai-support-agent
 ```
 
@@ -225,12 +210,8 @@ kubectl exec -it redis-0 -- redis-cli info stats
 # 2. Verify connection
 redis-cli -h redis-0.redis.default.svc.cluster.local ping
 
-# 3. Restore connection to Redis backend
-kubectl set env deployment/ai-support-agent \
-  MEMORY_STORE=redis \
-  FALLBACK_STORE=memory
-
-# 4. Restart app
+# 3. Confirm the deployment uses the intended shared REDIS_URL
+# 4. Restart app after connectivity is restored
 kubectl rollout restart deployment/ai-support-agent
 
 # 5. Validate sessions are persisting

@@ -4,9 +4,10 @@
 
 - Python 3.12+
 - Docker & Docker Compose
-- Redis (for production memory store)
+- A persistent, highly available Redis deployment for production
 - OpenAI API key (or Anthropic)
-- ChromaDB (vector store)
+- A Chroma vector store; use the HTTP service configuration for multiple API
+  replicas
 
 ## Environment Setup
 
@@ -40,6 +41,11 @@ Required environment variables:
 - `APP_ENV=production`
 - `LOG_LEVEL=INFO`
 - `OTLP_ENDPOINT` (optional, for tracing)
+- `RAG_VECTOR_STORE_HOST` (required operationally when running multiple API
+  replicas)
+
+Set `WEBHOOK_HANDLER=package.module:async_handler` in the worker environment to
+enable webhook processing. The API process does not start a worker.
 
 ## Webhook event integration
 
@@ -63,20 +69,36 @@ accepted the event. Events are written to `support:webhooks`; repeated
 second entry. Deduplication records expire after
 `WEBHOOK_IDEMPOTENCY_TTL_SECONDS` (30 days by default).
 
-This service is an ingress bridge, not an internal event processor. A consumer
-in the existing system should create its own Redis consumer group, process each
-entry, and acknowledge it only after its work succeeds. Consumers own pending
-entry recovery, retries, and dead-letter handling. For example:
+Run the included consumer in a separate process:
 
-```text
-XGROUP CREATE support:webhooks my-support-system $ MKSTREAM
-XREADGROUP GROUP my-support-system worker-1 COUNT 10 BLOCK 5000 STREAMS support:webhooks '>'
-XACK support:webhooks my-support-system <stream-entry-id>
+```bash
+WEBHOOK_HANDLER=your_package.webhooks:handle_event python -m events.consumers
 ```
 
-Use a persistent, monitored Redis deployment and an authenticated Redis
-connection in production. Do not trim stream entries until all consumer groups
-have processed them.
+The worker creates a consumer group from the beginning of the stream, recovers
+stale pending entries after 30 seconds, and dead-letters an event after five
+failed deliveries. It acknowledges successful processing only after the
+handler returns. Delivery is at-least-once: a process can crash after a
+downstream side effect and before `XACK`, so the handler must be idempotent.
+Inspect and resolve dead-letter entries operationally; no admin replay endpoint
+is provided.
+
+Webhook signatures currently use a service-wide secret, not per-tenant
+integration credentials. Do not use this as a tenant-specific integration
+boundary. Keep write-capable integrations disabled until tenant authorization,
+credential storage, and approval providers are configured.
+
+Redis stores tenant records, sessions, distributed locks, request and usage
+limits, idempotency records, and webhook streams. Use a persistent monitored
+Redis primary with backups, authentication, TLS where available, and a
+non-evicting memory policy. The Redis scripts currently assume a single Redis
+primary and are not configured for Redis Cluster cross-slot execution. Do not
+trim streams until all consumer groups have processed their entries.
+
+Tenant records and new API-key mappings do not expire. Older records created
+with a TTL are made persistent when successfully resolved; re-provision tenants
+whose old mapping may already have expired. `revoke_tenant_api_key` removes a
+key mapping without deleting the tenant record.
 
 ## Tenant knowledge and tool actions
 
@@ -121,6 +143,34 @@ uvicorn app.main:app --reload
 
 ## Production Deployment
 
+### Tenant quotas and usage
+
+Plan defaults are 100 requests/day and two concurrent chat requests for `free`,
+1,000/day and ten concurrent requests for `paid`, and unlimited plan-level
+limits for `enterprise`. A shared global chat concurrency cap defaults to 100.
+Configure `FREE_PLAN_*`, `PAID_PLAN_*`, `ENTERPRISE_PLAN_*`,
+`LLM_MAX_CONCURRENT_REQUESTS`, and `LLM_CONCURRENCY_LEASE_SECONDS` in the
+environment. A zero quota means unlimited.
+
+Monthly token and estimated-cost usage is stored per tenant and exposed at
+`GET /api/v1/usage`. Set nonzero monthly limits to reject new requests once
+recorded usage reaches the limit. Usage is recorded after orchestration, so
+in-flight requests can overshoot a monthly quota. The defaults leave monthly
+token and cost limits unlimited.
+
+The shared API rate limiter returns `503` if Redis is configured but unavailable;
+it does not silently fall back to per-process limits in production. Chat
+idempotency requires an `Idempotency-Key` and Redis. Replays return the original
+completed response; a request still marked processing returns `409` rather
+than being re-executed. A process crash can leave that reservation processing
+until `CHAT_IDEMPOTENCY_TTL_SECONDS` expires (24 hours by default); reconcile
+uncertain tool side effects before retrying with a new key.
+
+The distributed LLM concurrency lease expires after
+`LLM_CONCURRENCY_LEASE_SECONDS` (600 seconds by default) to recover capacity
+after a crashed worker. Configure it above the maximum expected orchestration
+duration.
+
 ### Docker Deployment
 
 1. Build the image:
@@ -135,7 +185,10 @@ docker-compose -f docker-compose.prod.yml up -d
 
 ### Manual Deployment
 
-1. Set up Redis and ChromaDB services
+1. Set up persistent Redis and a shared Chroma HTTP service. Configure
+   `RAG_VECTOR_STORE_HOST`, `RAG_VECTOR_STORE_PORT`, and
+   `RAG_VECTOR_STORE_SSL`; leaving the host unset selects local on-disk Chroma
+   and is not suitable for multiple API replicas.
 
 2. Configure reverse proxy (nginx):
 ```nginx
